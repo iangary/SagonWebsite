@@ -54,10 +54,10 @@ comm -3 <(grep -E '^[A-Z_]+=' .env.production | sort) <(grep -E '^[A-Z_]+=' .env
 
 | 欄位 | 必須是 |
 |---|---|
-| `APP_URL` / `NEXT_PUBLIC_APP_URL` | `https://chenkuanyi.com.tw` —— 綠界 callback 與 Auth.js 導向都由它組出來 |
+| `APP_URL` / `NEXT_PUBLIC_APP_URL` | `https://www.sagan.com.tw`（**要有 www**，裸網域只是 301）—— 綠界 callback 與 Auth.js 導向都由它組出來 |
 | `DATABASE_URL` | 密碼要等於主機 `/srv/sagon/.env` 的 `POSTGRES_PASSWORD` |
 | `AUTH_SECRET` | 沿用主機現有值，換掉會把所有登入中的使用者踢出 |
-| `AUTH_URL` | `https://chenkuanyi.com.tw`，**必須有**。少了它 Auth.js 會拿容器內部網址算 OAuth 的 `redirect_uri`（`https://0.0.0.0:3000/api/auth/callback/google`），Google／LINE 直接擋下，而站台其他部分完全正常、沒有任何錯誤訊息。`AUTH_TRUST_HOST` 救不了這格，它只影響 `createActionURL`。代價是 `src/proxy.ts` **不能用 `auth()` 包住 next-intl**，理由見該檔檔頭 |
+| `AUTH_URL` | `https://www.sagan.com.tw`，**必須有**，而且要跟 `APP_URL` 一字不差。少了它 Auth.js 會拿容器內部網址算 OAuth 的 `redirect_uri`（`https://0.0.0.0:3000/api/auth/callback/google`），Google／LINE 直接擋下，而站台其他部分完全正常、沒有任何錯誤訊息。`AUTH_TRUST_HOST` 救不了這格，它只影響 `createActionURL`。代價是 `src/proxy.ts` **不能用 `auth()` 包住 next-intl**，理由見該檔檔頭 |
 | `ECPAY_ENV` / `TCAT_ENV` | 用測試金鑰時必須是 `stage`，配 `production` 會把測試帳號送到正式環境 |
 | `SEED_ADMIN_EMAIL` / `SHOP_SERVICE_EMAIL` | 收得到信的真信箱 |
 
