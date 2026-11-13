@@ -16,7 +16,8 @@
 
 set -uo pipefail
 
-BASE=${BASE:-https://chenkuanyi.com.tw}
+PROD_BASE=https://www.sagan.com.tw
+BASE=${BASE:-$PROD_BASE}
 STACK_DIR=${STACK_DIR:-/srv/sagon}
 COMPOSE_FILE="$STACK_DIR/docker-compose.prod.yml"
 TIMEOUT=${TIMEOUT:-20}
@@ -84,6 +85,44 @@ if [ -n "${PRODUCT_SLUG:-}" ]; then
   check "/product/$PRODUCT_SLUG" 200 "/product/<實際商品>"
 else
   echo "  - 略過 /product/<slug>（資料庫沒有上架商品，或不在主機上執行）"
+fi
+
+# --- 網域導向。只在測正式站時有意義 ---
+# 裸網域與 2026-11 以前的舊網域 chenkuanyi.com.tw 都要 301 到 www.sagan.com.tw，
+# 但舊網域的 /api/ecpay/* 例外：切換前建的單，綠界會一直把付款／物流通知送到舊網域，
+# 而綠界不跟 301，所以那條路徑必須直接由網站處理（理由見 Caddyfile）。
+check_redirect() {
+  local url=$1 expect=$2 label=$3
+  local got
+  got=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time "$TIMEOUT" "$url" || echo 000)
+  if [ "$got" = "301 $expect" ]; then
+    printf '  ✓ %-42s 301
+' "$label"
+    pass=$((pass + 1))
+  else
+    printf '  ✗ %-42s %s（預期 301 %s）
+' "$label" "$got" "$expect"
+    fail=$((fail + 1))
+  fi
+}
+
+if [ "$BASE" = "$PROD_BASE" ]; then
+  check_redirect https://sagan.com.tw/about?x=1 "$PROD_BASE/about?x=1" "裸網域導到 www（保留路徑）"
+  check_redirect https://chenkuanyi.com.tw/about "$PROD_BASE/about" "舊網域導到新網域"
+  check_redirect https://www.chenkuanyi.com.tw/about "$PROD_BASE/about" "舊網域 www 導到新網域"
+
+  # GET 打綠界的 POST 端點會是 405；重點是不能是 301／308
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time "$TIMEOUT" https://chenkuanyi.com.tw/api/ecpay/payment/return || echo 000)
+  case "$code" in
+    301|308|000)
+      printf '  ✗ %-42s %s（舊網域的綠界通知不能轉址）
+' "舊網域 /api/ecpay/* 直接收" "$code"
+      fail=$((fail + 1)) ;;
+    *)
+      printf '  ✓ %-42s %s
+' "舊網域 /api/ecpay/* 直接收" "$code"
+      pass=$((pass + 1)) ;;
+  esac
 fi
 
 # --- 找不到的資源要回 404，不是 500 ---

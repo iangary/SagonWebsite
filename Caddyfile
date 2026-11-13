@@ -1,19 +1,51 @@
 # TLS 由 Caddy 自動向 Let's Encrypt 申請與續期，不需要 certbot。
 #
 # 前提：
-#   1. SITE_DOMAIN 的 A 記錄已指向本機 IP（103.1.221.67）
+#   1. 下面每一個網域的 A 記錄都已指向本機 IP（103.1.221.67）——
+#      SITE_DOMAIN、www.SITE_DOMAIN、舊網域 chenkuanyi.com.tw 與它的 www
 #   2. 80/443 對外開放 —— ACME 的 HTTP-01 挑戰走 80 埠
-#   3. 若要簽 www，www 的 A 記錄也要先建好；否則請把下面 www 那段註解掉，
-#      不然 Caddy 會反覆嘗試簽發失敗並洗版 log
+#   3. 若用 Cloudflare，第一次簽憑證時雲朵要是灰色（DNS only），否則挑戰會被代理攔下
+#
+# 任何一個網域的 DNS 沒指過來，Caddy 會反覆嘗試簽發失敗並洗版 log，
+# 但不影響其他網域正常服務。
 #
 # 網域從 compose 的環境變數帶進來，見 docker-compose.prod.yml 的 caddy 服務。
+# SITE_DOMAIN 填裸網域（sagan.com.tw），正式網址是它的 www。
+# APP_URL／AUTH_URL 必須是 https://www.{SITE_DOMAIN}，兩邊對不上 Auth.js 與綠界 callback 都會壞。
 
-# www 一律導回主網域，避免同一份內容有兩個網址（SEO 與 cookie scope 都會出問題）
-www.{$SITE_DOMAIN} {
-	redir https://{$SITE_DOMAIN}{uri} permanent
+(app) {
+	reverse_proxy web:3000 {
+		# 讓 Next.js 拿得到真實來源 IP 與協定，否則 Auth.js 產生的
+		# callback 網址會變成 http，綠界那邊會拒絕
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+	}
 }
 
+# 裸網域一律導到 www，避免同一份內容有兩個網址（SEO 與 cookie scope 都會出問題）
 {$SITE_DOMAIN} {
+	redir https://www.{$SITE_DOMAIN}{uri} permanent
+}
+
+# 2026-11 以前的正式網域。保留 301 讓舊連結、已寄出的信、搜尋結果都還能用，
+# 網域續約期間不要拿掉。
+chenkuanyi.com.tw, www.chenkuanyi.com.tw {
+	# 綠界的通知不能轉址，要直接收：送到哪個網址，是建單當下由 APP_URL 決定的，
+	# 所以切換前建的單，通知會一直打到舊網域 —— ATM／超商代碼可能幾天後才繳費，
+	# 物流狀態更新會持續好幾週。綠界是伺服器對伺服器 POST，不會跟著 301 走，
+	# 轉址的話訂單會停在未付款、物流狀態停住，而且沒有任何錯誤訊息。
+	@ecpay path /api/ecpay/*
+	handle @ecpay {
+		header Cache-Control "no-store"
+		import app
+	}
+
+	handle {
+		redir https://www.{$SITE_DOMAIN}{uri} permanent
+	}
+}
+
+www.{$SITE_DOMAIN} {
 	encode zstd gzip
 
 	# 安全標頭。每一條都是「瀏覽器預設太寬鬆」的補丁：
@@ -44,12 +76,7 @@ www.{$SITE_DOMAIN} {
 	@ecpay path /api/ecpay/*
 	header @ecpay Cache-Control "no-store"
 
-	reverse_proxy web:3000 {
-		# 讓 Next.js 拿得到真實來源 IP 與協定，否則 Auth.js 產生的
-		# callback 網址會變成 http，綠界那邊會拒絕
-		header_up X-Forwarded-Proto {scheme}
-		header_up X-Real-IP {remote_host}
-	}
+	import app
 
 	log {
 		output file /data/access.log {
