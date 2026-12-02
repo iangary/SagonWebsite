@@ -25,7 +25,9 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "db:generate": "prisma generate",
-    "import:shopee": "tsx scripts/import-shopee.ts"
+    "import:shopee": "tsx scripts/import-shopee.ts",
+    "export:pinkoi": "tsx scripts/export-pinkoi.ts",
+    "pinkoi:gallery": "tsx scripts/pinkoi-gallery.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

@@ -71,6 +71,13 @@
   ol.decide li { margin: 10px 0; }
   ol.decide .d { color: var(--text-dim); font-size: .92rem; display: block; }
 
+  a { color: var(--accent); }
+  .console { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; margin: 10px 0; color: var(--text); }
+  .console-h { font-weight: 700; margin-bottom: 2px; }
+  .console > a { font-weight: 600; text-decoration: none; }
+  .console ol { margin: 6px 0 0; padding-left: 1.3em; }
+  .console li { margin: 3px 0; }
+  .hint { font-size: .88rem; color: var(--text-dim); margin: 6px 0 0; }
   .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0; font-size: .9rem; }
   .flow span { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; }
   .flow i { color: var(--text-dim); font-style: normal; }
@@ -83,16 +90,22 @@
 <body>
 <main>
   <h1>換網域到 www.sagan.com.tw</h1>
-  <p class="meta">莎岡選品店 · 流程、時程，以及哪些現在就能先做 · 2026-11-09</p>
+  <p class="meta">莎岡選品店 · 流程、時程，以及哪些現在就能先做 · 2026-11-13 更新</p>
 
   <div class="callout warn">
-    <b>先講最重要的發現：sagan.com.tw 現在就是莎岡選品店的「舊站」</b>
-    查了一下，<code>www.sagan.com.tw</code> 目前開出來是開店平台上的莎岡選品店，裡面有 73 個商品、8 個分類，DNS 由 Cloudflare 管理，而且沒有設定收信（沒有 MX 記錄，所以搬過來不會影響任何信箱）。
+    <b>現況：sagan.com.tw 是我們買的網域，但現在的網站和 DNS 都是另一家廠商在管</b>
+    <code>www.sagan.com.tw</code> 目前是廠商架的莎岡選品店舊站，裡面有 73 個商品、8 個分類。現況是這樣：
+    <ul>
+      <li>DNS 放在 Cloudflare（<code>eva</code>／<code>frank.ns.cloudflare.com</code>）。</li>
+      <li><code>www</code> 用 CNAME 指到廠商的 AWS CloudFront。</li>
+      <li>沒有設定收信（沒有 MX 記錄），所以搬過來不會影響任何信箱。</li>
+    </ul>
     <p>所以這次不只是換網址，而是<b>「新站接手舊站的網址」</b>：</p>
     <ul>
-      <li>✅ <b>不用註冊網域，也不用等 TWNIC 審核</b>：DNS 在 Cloudflare，改完大約 5 分鐘就生效。</li>
-      <li>⚠️ <b>DNS 一改，舊站就下線</b>：舊平台上的會員、進行中的訂單、Google 上的舊商品連結都要先想好怎麼處理。</li>
-      <li>✅ <b>可以回退</b>：舊平台還沒停約之前，把 DNS 改回去，舊站 5 分鐘內就會回來。</li>
+      <li>✅ <b>不用註冊網域，也不用等 TWNIC 審核</b>，網域本來就是我們的。</li>
+      <li>❓ <b>關鍵問題：那個 Cloudflare 帳號是誰的？</b>如果是廠商的，DNS 怎麼改就要看廠商配合，見下方「⓪ 先拿回 DNS」。</li>
+      <li>⚠️ <b>DNS 一改，舊站就下線</b>：進行中的訂單、Google 上的舊商品連結，還有跟廠商的合約，都要先想好怎麼處理（會員已經搬好了）。</li>
+      <li>✅ <b>可以回退</b>：廠商合約還沒停之前，把 DNS 改回去，舊站幾分鐘內就會回來。</li>
     </ul>
   </div>
 
@@ -100,17 +113,75 @@
     <div class="stat"><div class="n">半天～1 天</div><div class="l">實際動手的總工時（可分好幾天做）</div></div>
     <div class="stat"><div class="n">約 1 小時</div><div class="l">切換當天要花的時間</div></div>
     <div class="stat"><div class="n">5～15 分</div><div class="l">切換時網站打不開的時間</div></div>
-    <div class="stat"><div class="n">8 項</div><div class="l">現在就能先做，不影響目前的網站</div></div>
+    <div class="stat"><div class="n">6 項</div><div class="l">現在就能先做，不影響目前的網站</div></div>
   </div>
 
   <p>整體順序：</p>
   <div class="flow">
+    <span>⓪ 先拿回 DNS</span><i>→</i>
     <span>① 先做的準備</span><i>→</i>
-    <span>② 你決定切換日</span><i>→</i>
-    <span>③ 切換當天 1 小時</span><i>→</i>
-    <span>④ 切完一週內收尾</span>
+    <span>決定切換日</span><i>→</i>
+    <span>② 切換當天 1 小時</span><i>→</i>
+    <span>③ 切完一週內收尾</span>
   </div>
-  <p style="color:var(--text-dim);font-size:.92rem">最難估時間的不是技術，是第 ① 階段的「舊平台的會員和訂單要不要搬過來」。不搬，最快 2～3 天就能切；要搬，就看資料量和舊平台能匯出什麼。</p>
+  <p style="color:var(--text-dim);font-size:.92rem">最難估時間的不是技術，是跟廠商有關的事：<b>DNS 的控制權</b>和<b>合約怎麼收尾</b>。DNS 本來就在我們手上的話，最快 2～3 天就能切；要等廠商配合的話，就看廠商多快回覆，加上合約要提前多久通知。</p>
+
+  <h2>⓪ 先拿回 DNS 的控制權（最優先）</h2>
+
+  <div class="callout info"><b>✓ 2026-12-02 已完成（走情況 B）</b>sagan.com.tw 的 DNS 已經搬到你自己的 Cloudflare 帳號（DNS 主機 <code>dara</code>／<code>keenan.ns.cloudflare.com</code>）。<code>www</code> 照舊指到廠商的 CloudFront；裸網域由 Cloudflare 302 轉到 www，http、https 都會轉，也會保留路徑和參數。舊站沒有中斷。切換當天改的是<b>你自己的 Cloudflare</b>，不用等廠商。</div>
+
+  <p>整個流程最關鍵的一步，就是在 Cloudflare 把網域指到我們的主機。所以要先確認兩個帳號在誰手上：</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>帳號</th><th>用來做什麼</th><th>怎麼確認</th></tr>
+    <tr><td><b>網域註冊商</b><br>中華電信 HiNet（<a href="https://domain.hinet.net/#/maininfo" target="_blank" rel="noopener">domain.hinet.net ↗</a>），✓ 你登得進去。2025-07-29 由同事購買，<b>2027-07-29 到期</b></td><td>決定 DNS 交給誰管（Nameserver），也管續約</td><td>找當初的購買或續約收據、付款通知信。要確認<b>你自己登得進去</b>，而且到期日還很久</td></tr>
+    <tr><td><b>Cloudflare 帳號</b></td><td>實際的 DNS 記錄（網站指到哪台主機）</td><td>用你的信箱登入 Cloudflare，看得到 sagan.com.tw 就是你的；看不到就是在廠商的帳號裡</td></tr>
+  </table>
+  </div>
+
+  <p style="margin-top:16px">依照查到的結果，走下面其中一條：</p>
+
+  <div class="phase">
+    <header><h3>情況 A：Cloudflare 是你的帳號</h3><span class="when">最簡單</span></header>
+    <div class="task">
+      <div class="t">什麼都不用多做，直接進入 ①</div>
+      <div class="tags"><span class="tag dur">0 天</span><span class="tag safe">零風險</span></div>
+      <div class="d">切換當天你自己改 DNS 就好，不用等廠商。</div>
+    </div>
+  </div>
+
+  <div class="phase">
+    <header><h3>情況 B：Cloudflare 在廠商帳號裡（建議做法）</h3><span class="when">把 DNS 搬到你自己的 Cloudflare，網站完全不受影響</span></header>
+    <div class="task">
+      <div class="t">1. 註冊你自己的 Cloudflare 帳號（免費版就夠），加入 sagan.com.tw</div>
+      <div class="tags"><span class="tag who-you">你</span><span class="tag dur">15 分</span><span class="tag safe">零風險</span></div>
+      <div class="d">Cloudflare 會自動掃描並匯入現有的 DNS 記錄。我會幫你逐筆對照，確認跟現在一模一樣：<code>www</code> CNAME 指到 <code>d2plw482uwueu8.cloudfront.net</code>，裸網域導到 www。這時候舊站還是照常運作。</div>
+    </div>
+    <div class="task">
+      <div class="t">2. 到網域註冊商，把 Nameserver 改成你 Cloudflare 給的那兩組</div>
+      <div class="tags"><span class="tag who-you">你</span><span class="tag dur">10 分 + 等生效</span><span class="tag safe">舊站不會中斷</span></div>
+      <div class="d">因為新舊兩邊的記錄一樣，生效期間不管訪客查到哪一邊，都會開到舊站，所以不會中斷。<code>.tw</code> 的 Nameserver 變更通常幾小時內生效，最久 24～48 小時。生效之後，DNS 就完全在你手上了。</div>
+    </div>
+    <div class="task">
+      <div class="t">3. 通知廠商「DNS 已經轉回我們自己管理」</div>
+      <div class="tags"><span class="tag who-you">你</span><span class="tag dur">—</span></div>
+      <div class="d">廠商如果用的是 AWS 的憑證，可能需要我們幫忙保留某筆 DNS 驗證記錄，讓舊站在合約期間的 HTTPS 繼續正常。請廠商列出他們需要保留的記錄。</div>
+    </div>
+  </div>
+
+  <div class="phase">
+    <header><h3>情況 C：廠商不願意配合，或連註冊商都登不進去</h3><span class="when">最花時間</span></header>
+    <div class="task">
+      <div class="t">先把網域註冊商的帳號拿回來</div>
+      <div class="tags"><span class="tag who-you">你</span><span class="tag dur">數天～數週</span><span class="tag risk">這一步卡住，整件事就卡住</span></div>
+      <div class="d">網域是你們買的，就可以拿購買證明和公司登記資料找註冊商的客服，把帳號轉回公司名下；不行的話，可以向 TWNIC 申請網域移轉。這一步完成之前，什麼都改不了，所以最好<b>今天就先確認</b>。</div>
+    </div>
+  </div>
+
+  <div class="callout info">
+    <b>就算廠商願意幫你改 DNS，還是建議走情況 B</b>
+    切換當天靠廠商改 DNS，等於什麼時候切、出事能不能馬上切回去，都要看廠商的時間。DNS 拿回自己手上，日後更換任何廠商也都不會再被卡住。
+  </div>
 
   <h2>① 現在就能先做（不影響任何正在跑的網站）</h2>
 
@@ -124,47 +195,94 @@
     </div>
 
     <div class="task">
-      <div class="t">2. 先備好新站的設定檔（Caddyfile、環境變數）</div>
-      <div class="tags"><span class="tag who-me">我</span><span class="tag dur">30～60 分</span><span class="tag safe">只改本機</span></div>
-      <div class="d">主網址設成 <code>www.sagan.com.tw</code>；<code>sagan.com.tw</code>、<code>chenkuanyi.com.tw</code>、<code>www.chenkuanyi.com.tw</code> 一律 301 導過去。<code>APP_URL</code>／<code>AUTH_URL</code> 都改成 <code>https://www.sagan.com.tw</code>。改好先放著，切換當天才上傳。<br>
-      附帶一件事：主機上的 <code>/srv/sagon/.env</code>（裡面有 <code>SITE_DOMAIN</code>）在本機<b>沒有正本</b>，要先從主機拉回來，才能照 CLAUDE.md 的規矩改。</div>
+      <div class="t">1-1. 跟廠商談舊站的收尾</div>
+      <div class="tags"><span class="tag who-you">你</span><span class="tag dur">看廠商</span><span class="tag risk">常是最久的一步</span></div>
+      <div class="d">要問清楚這幾件事：
+        <ul style="margin:4px 0 0;padding-left:1.2em">
+          <li>合約要提前多久通知，最後一天是哪天？</li>
+          <li>能不能匯出歷史訂單（CSV 或 Excel），留著日後查帳、處理退換貨？</li>
+          <li>切換前還沒出貨的訂單，由誰在舊平台處理完？</li>
+          <li>舊站的 Google Analytics、Search Console、Facebook Pixel、LINE 官方帳號的連結，是建在誰的帳號底下？</li>
+        </ul>
+        另外，舊站的商品圖放在廠商的 CDN（<code>img.cloudimg.in</code>），合約一停就會消失。新站用的是自己的圖片，所以不受影響。不過舊站上如果有你還想留的圖或文案，要在停約前先存下來。</div>
     </div>
 
     <div class="task">
-      <div class="t">3. 做舊網址 → 新網址的 301 對照表</div>
-      <div class="tags"><span class="tag who-me">我做草稿 1～2 小時</span><span class="tag who-you">你核對 30 分</span><span class="tag safe">零風險</span></div>
-      <div class="d">舊站的商品網址長這樣：<code>/product/detail/2432120</code>，分類是 <code>/category/187774</code>，新站對不上，切過去會全部 404，Google 排名和別人分享的連結都會斷掉。我從舊站的 sitemap 把 73 個商品、8 個分類對應到新站的 slug，對不到的你再幫我指定。<code>/about</code>、<code>/faq</code>、<code>/contact</code> 新站剛好也有，不用另外處理。</div>
+      <div class="t">2. 先備好新站的設定檔（Caddyfile、環境變數）　<span class="tag safe">✓ 已備好</span></div>
+      <div class="tags"><span class="tag who-me">我</span><span class="tag safe">只改本機，還沒上傳</span></div>
+      <div class="d">設定檔放在 git 分支 <code>claude/domain-sagan</code>，沒有動到正式站，也沒有動到目前開發中的分支：
+        <ul style="margin:4px 0 0;padding-left:1.2em">
+          <li><b><code>Caddyfile</code></b>：主網址是 <code>www.sagan.com.tw</code>；<code>sagan.com.tw</code>、<code>chenkuanyi.com.tw</code>、<code>www.chenkuanyi.com.tw</code> 都 301 過去。<b>唯一的例外是舊網域的 <code>/api/ecpay/*</code></b>：這個路徑直接由網站處理，不轉址。因為切換前建立的訂單，綠界會把付款通知（ATM／超商代碼可能好幾天後才繳費）和物流狀態更新，持續送到舊網域，而綠界的伺服器不會跟著 301 走。已用 Caddy 驗證過設定檔。</li>
+          <li><b><code>scripts/smoke.sh</code></b>：預設改測新網域，並多測四項：裸網域轉址、舊網域轉址（含 www），以及舊網域的綠界通知沒有被轉址。</li>
+          <li><b><code>CLAUDE.md</code>、<code>docs/deploy.md</code></b>：網域與 DNS 說明都換成新網域。</li>
+          <li><b>環境變數</b>：環境變數的正本不在版控裡，所以準備成一支腳本 <code>docs/sagon-deploy/switch-to-sagan.sh</code>，切換當天執行，會把 <code>SITE_DOMAIN</code>、<code>APP_URL</code>、<code>NEXT_PUBLIC_APP_URL</code>、<code>AUTH_URL</code> 換成新網域。寄信網域（<code>MAIL_FROM</code>）刻意不動，等 Resend 驗證完再換。<b>不能現在就改正本</b>：改了之後，只要有人為了別的事上傳 env，正式站就會提早切到還沒接過來的網域。</li>
+        </ul>
+        <b>還差一步要你做：</b>主機上的 <code>/srv/sagon/.env</code>（<code>SITE_DOMAIN</code> 在這個檔裡）本機沒有正本，而我這邊的 SSH 金鑰登不進主機，請你在 repo 根目錄執行：<br>
+        <code>scp sagon-root:/srv/sagon/.env docs/sagon-deploy/.env</code>
+      </div>
     </div>
 
+
     <div class="task">
-      <div class="t">4. Google、LINE 登入後台加上新網址</div>
+      <div class="t">3. Google、LINE 登入後台加上新網址</div>
       <div class="tags"><span class="tag who-you">你</span><span class="tag dur">15 分</span><span class="tag safe">新舊可並存</span></div>
-      <div class="d">兩邊都允許填多個 redirect URI，現在先<b>加上</b>（舊的先別刪）：<br>
-      <code>https://www.sagan.com.tw/api/auth/callback/google</code><br>
-      <code>https://www.sagan.com.tw/api/auth/callback/line</code><br>
-      Google 那邊的「已授權的 JavaScript 來源」也加上 <code>https://www.sagan.com.tw</code>。</div>
+      <div class="d">兩邊都可以填多個網址，現在先<b>加上</b>新的（舊的 chenkuanyi.com.tw 先別刪），切換前後兩個網域都能登入。
+        <div class="console">
+          <div class="console-h">Google 登入</div>
+          <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">開啟 Google Cloud Console → 憑證 ↗</a>
+          <ol>
+            <li>上方選對專案（建網站 Google 登入用的那個）</li>
+            <li>「OAuth 2.0 用戶端 ID」底下點網站用的那一個（類型是「網頁應用程式」）</li>
+            <li>「已授權的 JavaScript 來源」→ 新增 URI：<code>https://www.sagan.com.tw</code></li>
+            <li>「已授權的重新導向 URI」→ 新增 URI：<code>https://www.sagan.com.tw/api/auth/callback/google</code></li>
+            <li>按「儲存」。Google 說明要 5 分鐘～幾小時才會生效，所以要提早做</li>
+          </ol>
+          <p class="hint">另外到 <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener">OAuth 同意畫面 → 品牌 ↗</a>，在「授權網域」加上 <code>sagan.com.tw</code>；首頁、隱私權政策、服務條款的連結也改成新網域。</p>
+        </div>
+        <div class="console">
+          <div class="console-h">LINE 登入</div>
+          <a href="https://developers.line.biz/console/" target="_blank" rel="noopener">開啟 LINE Developers Console ↗</a>
+          <ol>
+            <li>點進你的 Provider，再點類型是「LINE Login」的 Channel</li>
+            <li>切到「LINE Login」分頁，找到「Callback URL」，按「Edit」</li>
+            <li>在原本的網址<b>下一行</b>加上：<code>https://www.sagan.com.tw/api/auth/callback/line</code>（一行一個網址）</li>
+            <li>按「Update」，馬上就會生效</li>
+          </ol>
+          <p class="hint">「Basic settings」分頁裡的隱私權政策、服務條款網址，如果有填的話，也改成新網域。</p>
+        </div>
+        <p class="hint"><b>Facebook 登入不用設定</b>：正式站先不啟用。日後要開的時候，再到 <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meta for Developers ↗</a> 加上 <code>https://www.sagan.com.tw/api/auth/callback/facebook</code>。</p>
+        <p class="hint">網址要<b>一字不差</b>：開頭是 <code>https://www.</code>，結尾不要加斜線。差一個字元，登入時就會出現 <code>redirect_uri_mismatch</code>。</p>
+      </div>
     </div>
 
     <div class="task">
-      <div class="t">5. 寄信網域：在 Resend 加入 mail.sagan.com.tw</div>
+      <div class="t">4. 寄信網域：在 Resend 加入 mail.sagan.com.tw</div>
       <div class="tags"><span class="tag who-you">你</span><span class="tag dur">20 分 + 等驗證</span><span class="tag safe">零風險</span></div>
-      <div class="d">在 Resend 新增網域，把它給的 DKIM、SPF 記錄加到 Cloudflare，再自己加一筆 DMARC（<code>_dmarc.mail.sagan.com.tw</code>，先設 <code>p=none</code>）。<b>在驗證通過之前，繼續用現在的 <code>mail.chenkuanyi.com.tw</code> 寄信</b>，所以這件事不用跟切換綁在同一天。</div>
+      <div class="d">網站寄出的訂單通知、Email 驗證、退款通知等信件，都是透過 Resend 寄的（設定裡的 <code>SMTP_*</code> 就是它）。寄件人要換成新網域，得先讓 Resend 驗證你擁有這個網域。<b>在驗證通過之前，繼續用現在的 <code>mail.chenkuanyi.com.tw</code> 寄信</b>，所以這件事不用跟切換綁在同一天。不過要加 DNS 記錄，所以必須在 ⓪ 拿回 DNS 之後才能做。
+        <div class="console">
+          <div class="console-h">Resend</div>
+          <a href="https://resend.com/domains" target="_blank" rel="noopener">開啟 Resend → Domains ↗</a>
+          <ol>
+            <li>按「Add Domain」，輸入 <code>mail.sagan.com.tw</code>，地區選跟現在 mail.chenkuanyi.com.tw 一樣的那個</li>
+            <li>Resend 會列出 3～4 筆 DNS 記錄（MX、SPF 的 TXT、DKIM 的 <code>resend._domainkey</code> TXT）</li>
+            <li>到 <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare ↗</a> 的 sagan.com.tw → DNS → Records，照抄每一筆，雲朵設成<b>灰色（DNS only）</b></li>
+            <li>再自己加一筆 TXT：名稱 <code>_dmarc.mail</code>，內容 <code>v=DMARC1; p=none;</code>（先觀察兩週再收緊）</li>
+            <li>回到 Resend 按「Verify DNS Records」，通常幾分鐘到一小時會變成綠色的 Verified</li>
+          </ol>
+          <p class="hint">接著到 <a href="https://resend.com/api-keys" target="_blank" rel="noopener">Resend → API Keys ↗</a> 看看現在用的那把金鑰：權限如果只限定 <code>mail.chenkuanyi.com.tw</code> 這個網域，就要開一把新的（Sending access，網域選 All 或新網域），交給我換進 <code>SMTP_PASS</code>。權限是 Full access 的話，就不用換。驗證過了跟我說，我把 <code>MAIL_FROM</code> 換成 <code>no-reply@mail.sagan.com.tw</code>。</p>
+        </div>
+      </div>
     </div>
 
     <div class="task">
-      <div class="t">6. Google Search Console 驗證 sagan.com.tw</div>
+      <div class="t">5. Google Search Console 驗證 sagan.com.tw</div>
       <div class="tags"><span class="tag who-you">你</span><span class="tag dur">10 分</span><span class="tag safe">零風險</span></div>
       <div class="d">用 DNS TXT 記錄做「網域資源」驗證。舊站可能已經驗證過了，可以先看一下；驗證過的話，切換後就能直接看到 404 和排名的變化。</div>
     </div>
 
-    <div class="task">
-      <div class="t">7. 決定舊平台的會員、訂單、合約怎麼處理</div>
-      <div class="tags"><span class="tag who-you">你決定</span><span class="tag dur">看資料量</span><span class="tag risk">最大的變數</span></div>
-      <div class="d">見下方「需要你決定的事」第 1 點。這件事決定了第 ① 階段要花 2 天還是 2 週。</div>
-    </div>
 
     <div class="task">
-      <div class="t">8. 確認新站的上線清單都做完了</div>
+      <div class="t">6. 確認新站的上線清單都做完了</div>
       <div class="tags"><span class="tag who-me">我列</span><span class="tag who-you">你補</span><span class="tag dur">看剩幾項</span></div>
       <div class="d">換到 sagan.com.tw 之後，客人就是真的會來下單了。<code>docs/deploy.md</code> §7.7 那張表（綠界正式金鑰、SMTP、三竹簡訊、清掉測試優惠券、換掉爬蟲來的商品素材……）要在切換前全部打勾。</div>
     </div>
@@ -181,40 +299,37 @@
       <div class="d">避免有人在切換那幾分鐘內，到舊站下單付款。</div>
     </div>
     <div class="task">
-      <div class="t">2. 上傳新的設定檔並重啟網站</div>
-      <div class="tags"><span class="tag who-me">我</span><span class="tag dur">5 分</span></div>
-      <div class="d">照 CLAUDE.md 的送檔流程：主機先備份 <code>.bak-MMDD-HHMM</code>，再 <code>scp</code>、<code>chmod 600</code>、<code>--force-recreate web</code>。這時候 chenkuanyi.com.tw 還會照常運作。</div>
-    </div>
-    <div class="task">
-      <div class="t">3. Cloudflare 改 DNS</div>
-      <div class="tags"><span class="tag who-you">你</span><span class="tag dur">5 分</span><span class="tag risk">舊站從這裡開始下線</span></div>
+      <div class="t">2. Cloudflare 改 DNS</div>
+      <div class="tags"><span class="tag who-you">你（DNS 還沒拿回來的話是廠商）</span><span class="tag dur">5 分</span><span class="tag risk">舊站從這裡開始下線</span></div>
       <div class="d"><code>sagan.com.tw</code> 和 <code>www</code> 都改成 A 記錄，指向 <code>103.1.221.67</code>，<b>雲朵要點成灰色（DNS only）</b>，不然憑證簽不到。www 原本是 CNAME 指到 CloudFront，要先刪掉再新增 A 記錄。順便關掉第 ① 階段第 1 點找到的 Cloudflare 導向規則。</div>
     </div>
     <div class="task">
-      <div class="t">4. 等 DNS 生效，Caddy 自動簽 HTTPS 憑證</div>
-      <div class="tags"><span class="tag who-me">我盯著</span><span class="tag dur">5～15 分</span></div>
-      <div class="d">網站打不開的時間就在這一段。我會一直看 log，確認憑證簽下來。</div>
+      <div class="t">3. 確認 DNS 生效，再上傳新設定並重啟</div>
+      <div class="tags"><span class="tag who-me">我</span><span class="tag dur">10～15 分</span></div>
+      <div class="d">先用 <code>dig</code> 確認兩筆都已經指到我們的主機。接著：合併分支 <code>claude/domain-sagan</code> → 執行 <code>switch-to-sagan.sh</code> → 照 CLAUDE.md 的送檔流程，主機先備份 → <code>scp</code> 上傳 <code>Caddyfile</code>、<code>smoke.sh</code> 和兩份 env → <code>chmod 600</code> → <code>up -d --force-recreate web caddy</code>。Caddy 一重啟就會去簽新網域的憑證，通常一兩分鐘就好。<br>
+      <b>順序不能反過來</b>：如果先上傳設定，網站會開始叫綠界和 Google 把通知、登入導向送到 <code>www.sagan.com.tw</code>，但那時候這個網址還是廠商的舊站，付款通知就會遺失。<br>
+      網站打不開的時間就在第 2～3 步之間，大約 5～15 分鐘。</div>
     </div>
     <div class="task">
-      <div class="t">5. 綠界後台的 callback 網址改成新網域</div>
+      <div class="t">4. <a href="https://vendor.ecpay.com.tw/" target="_blank" rel="noopener">綠界後台 ↗</a>的 callback 網址改成新網域</div>
       <div class="tags"><span class="tag who-you">你</span><span class="tag dur">10 分</span></div>
       <div class="d">漏掉的話，客人付了錢，訂單還是停在未付款，而且不會有任何錯誤訊息。黑貓後台如果有填網址，也要一起改。</div>
     </div>
     <div class="task">
-      <div class="t">6. 全面測一次</div>
+      <div class="t">5. 全面測一次</div>
       <div class="tags"><span class="tag who-me">我跑 smoke.sh</span><span class="tag who-you">你下一筆真單</span><span class="tag dur">20 分</span></div>
-      <div class="d">要測：首頁、商品頁、舊網址有沒有正確 301、Google 登入、LINE 登入、下單付款、收到訂單通知信、chenkuanyi.com.tw 有沒有導到新站。</div>
+      <div class="d"><code>smoke.sh</code> 會自動測網頁、轉址，以及舊網域的綠界通知有沒有被轉址。你要手動測：Google、LINE 登入、下單付款、收到訂單通知信。</div>
     </div>
   </div>
 
   <div class="callout info">
     <b>出事怎麼回退（5 分鐘內）</b>
-    Cloudflare 照第 ① 階段第 1 點的截圖改回原本的 DNS，舊站就會回來。主機上的設定檔用 <code>.bak-MMDD-HHMM</code> 還原，chenkuanyi.com.tw 就恢復原狀。<b>所以舊平台的合約，請等新站穩定跑一陣子再停。</b>
+    Cloudflare 照第 ① 階段第 1 點的截圖改回原本的 DNS，舊站就會回來。主機上的設定檔用 <code>.bak-MMDD-HHMM</code> 還原，再 <code>up -d --force-recreate web caddy</code>，chenkuanyi.com.tw 就恢復原狀。<b>所以舊平台的合約，請等新站穩定跑一陣子再停。</b>
   </div>
 
   <div class="callout danger">
     <b>切換後必然會發生、但不算壞掉的事</b>
-    新站的會員登入狀態是綁網域的，用 chenkuanyi.com.tw 登入的人會被登出，要重新登入一次。舊平台的會員帳號不會自動出現在新站，除非決定要搬（見下方第 1 點）。
+    新站的會員登入狀態是綁網域的，用 chenkuanyi.com.tw 登入的人會被登出，要重新登入一次。
   </div>
 
   <h2>③ 切完一週內</h2>
@@ -223,21 +338,47 @@
   <table>
     <tr><th>事項</th><th>誰</th><th>時間</th></tr>
     <tr><td>Search Console 送出新的 sitemap：<code>https://www.sagan.com.tw/sitemap.xml</code></td><td>你</td><td>5 分</td></tr>
-    <tr><td>看 Caddy 的 log 和 Search Console 有哪些 404，補上漏掉的舊網址對照</td><td>我</td><td>每天 10 分，持續一週</td></tr>
-    <tr><td>UptimeRobot 改成監看 <code>https://www.sagan.com.tw/api/health</code></td><td>你</td><td>5 分</td></tr>
+        <tr><td>UptimeRobot 改成監看 <code>https://www.sagan.com.tw/api/health</code></td><td>你</td><td>5 分</td></tr>
     <tr><td>Resend 新網域驗證過了之後，<code>MAIL_FROM</code> 換成 <code>mail.sagan.com.tw</code></td><td>我</td><td>10 分</td></tr>
-    <tr><td>更新 <code>deploy.md</code>、<code>CLAUDE.md</code>、<code>smoke.sh</code> 等文件裡的網域</td><td>我</td><td>30 分</td></tr>
-    <tr><td>穩定後，刪掉 Google／LINE 後台的舊 redirect URI</td><td>你</td><td>5 分</td></tr>
-    <tr><td>舊平台資料備份後再停約；chenkuanyi.com.tw 記得續約（要靠它 301）</td><td>你</td><td>—</td></tr>
+        <tr><td>穩定後，刪掉 <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google ↗</a>／<a href="https://developers.line.biz/console/" target="_blank" rel="noopener">LINE ↗</a>後台裡 chenkuanyi.com.tw 的舊網址</td><td>你</td><td>5 分</td></tr>
+    <tr><td>舊平台資料備份後再停約</td><td>你</td><td>—</td></tr>
+    <tr><td><b>chenkuanyi.com.tw 可以不續約</b>（2027-08-09 到期，時間很充裕），但要等下面三件事都做完，而且到期日最好在切換後兩個月以上；太近的話就先續一年：
+      <ul style="margin:4px 0 0;padding-left:1.2em">
+        <li><b>寄信已經換到 <code>mail.sagan.com.tw</code></b>：沒換的話，網域一到期，所有訂單信、驗證信都寄不出去。這是最重要的一件。</li>
+        <li><b>切換前建的訂單都已經結束</b>，也就是付款完成或過期、貨也送達。超商取貨的物流狀態只靠綠界的通知，沒有別的備援方式；付款通知則有每 15 分鐘的主動對帳可以補救。</li>
+        <li><b>我看過 log，確認已經沒有流量打到舊網域</b>，再把 Caddyfile 裡舊網域的區塊拿掉，也刪掉 Google、LINE、Resend 後台的舊網域設定。</li>
+      </ul>
+      到期日可以在網域註冊商的後台查到。</td><td>你＋我</td><td>切換後 1～2 個月</td></tr>
+  </table>
+  </div>
+
+  <h2>所有要改設定的網站（連結總表）</h2>
+  <p>換網域會牽動到的外部網站全部列在這裡。「什麼時候」那欄對應上面的階段。</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>網站</th><th>要改什麼</th><th>什麼時候</th></tr>
+    <tr><td><b>網域註冊商</b><br>（當初買 sagan.com.tw 的地方）</td><td>確認登得進去、到期日；情況 B 要在這裡改 Nameserver。不知道是哪一家的話，找當初的購買收據，或到 <a href="https://www.twnic.tw/" target="_blank" rel="noopener">TWNIC ↗</a> 用 whois 查</td><td>⓪</td></tr>
+    <tr><td><b>Cloudflare</b><br><a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">dash.cloudflare.com ↗</a></td><td>⓪ 確認帳號、搬 DNS；① 加上 Resend 和 Search Console 的記錄；② 切換當天把 <code>@</code>、<code>www</code> 改成 A 記錄指向 <code>103.1.221.67</code>（灰色雲）</td><td>⓪ ① ②</td></tr>
+    <tr><td><b>Resend</b>（寄信）<br><a href="https://resend.com/domains" target="_blank" rel="noopener">Domains ↗</a>・<a href="https://resend.com/api-keys" target="_blank" rel="noopener">API Keys ↗</a></td><td>新增 <code>mail.sagan.com.tw</code> 並驗證；確認 API 金鑰的權限</td><td>①</td></tr>
+    <tr><td><b>Google 登入</b><br><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">憑證 ↗</a>・<a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener">品牌 ↗</a></td><td>加上新的 JavaScript 來源和重新導向 URI；授權網域加上 <code>sagan.com.tw</code></td><td>①（③ 刪掉舊的）</td></tr>
+    <tr><td><b>LINE 登入</b><br><a href="https://developers.line.biz/console/" target="_blank" rel="noopener">LINE Developers ↗</a></td><td>Callback URL 加一行新網址</td><td>①（③ 刪掉舊的）</td></tr>
+    <tr><td style="color:var(--text-dim)"><b>Facebook 登入</b><br><a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meta for Developers ↗</a></td><td style="color:var(--text-dim)"><b>現在不用改。</b>正式站先不啟用 Facebook 登入，日後要開的時候再加上新網址</td><td>—</td></tr>
+    <tr><td><b>Google Search Console</b><br><a href="https://search.google.com/search-console" target="_blank" rel="noopener">search.google.com/search-console ↗</a></td><td>① 用 DNS TXT 驗證 <code>sagan.com.tw</code>；③ 送出新的 sitemap、觀察 404</td><td>① ③</td></tr>
+    <tr><td><b>綠界廠商後台</b><br><a href="https://vendor.ecpay.com.tw/" target="_blank" rel="noopener">vendor.ecpay.com.tw ↗</a></td><td>「系統開發管理」裡有填網址的欄位，都換成新網域。特約商店登記的「網站網址」也要更新，建議先打給綠界客服，問清楚換網址要不要重新審核</td><td>先問客服；② 當天改</td></tr>
+    <tr><td><b>Google Postmaster Tools</b>（選擇性）<br><a href="https://postmaster.google.com/" target="_blank" rel="noopener">postmaster.google.com ↗</a></td><td>加入 <code>mail.sagan.com.tw</code>，觀察寄到 Gmail 的信有沒有被當成垃圾信</td><td>③</td></tr>
+    <tr><td><b>UptimeRobot</b><br><a href="https://dashboard.uptimerobot.com/" target="_blank" rel="noopener">dashboard.uptimerobot.com ↗</a></td><td>監控網址改成 <code>https://www.sagan.com.tw/api/health</code></td><td>③</td></tr>
+    <tr><td><b>Shopee 開放平台</b><br><a href="https://open.shopee.com/" target="_blank" rel="noopener">open.shopee.com ↗</a></td><td>蝦皮串接還在開發中，上線時 Redirect URL Domain 直接填 <code>www.sagan.com.tw</code>，推播 callback 填 <code>https://www.sagan.com.tw/api/shopee/push</code></td><td>蝦皮串接上線時</td></tr>
+    <tr><td style="color:var(--text-dim)"><b>三竹簡訊</b></td><td style="color:var(--text-dim)"><b>不用改。</b>三竹認的是主機 IP（<code>103.1.221.67</code>，換網域不會變），驗證碼簡訊裡也沒有網址</td><td>—</td></tr>
+    <tr><td style="color:var(--text-dim)"><b>黑貓宅急便</b></td><td style="color:var(--text-dim)"><b>不用改。</b>串接只用客戶代號和金鑰，沒有回呼網址</td><td>—</td></tr>
   </table>
   </div>
 
   <h2>需要你決定的事</h2>
   <ol class="decide">
-    <li><b>舊平台的會員和訂單要不要搬到新站？</b>
-      <span class="d">這是整個時程最大的變數。不搬：舊會員到新站重新註冊，舊訂單留在舊平台查詢就好，最快 2～3 天可以切。要搬：要先看舊平台能匯出哪些欄位（密碼通常匯不出來，會員需要重設密碼），大概要多 3～7 天。另外，舊站上還沒出貨的訂單，要在舊平台處理完。</span></li>
+    <li><b>先查清楚：網域註冊商和 Cloudflare 帳號在誰手上？</b>
+      <span class="d">這決定走 ⓪ 的情況 A、B 還是 C，也是今天就該做的第一件事。查到之後跟我說，我再告訴你下一步要點哪裡。</span></li>
     <li><b>切換日期和時段</b>
-      <span class="d">第 ① 階段的第 7、8 點完成之後就能切。建議選平日的離峰時段，而且你要在場，才能改 Cloudflare 和綠界後台、下測試單。</span></li>
+      <span class="d">⓪ 拿回 DNS，加上第 ① 階段的 1-1（跟廠商談好收尾）和第 6 點（上線清單）都完成之後，就能切。建議選平日的離峰時段，而且你要在場，才能改 Cloudflare 和綠界後台、下測試單。</span></li>
     <li><b>Cloudflare 的橘色雲（CDN／代理）要不要開？</b>
       <span class="d">切換當天一定要先關（灰色），讓憑證簽得下來。之後要開也可以，但 SSL 模式必須設成「Full (strict)」，不然會無限導向。不開也完全沒問題，比較單純。</span></li>
     <li><b>Shopee 串接</b>
@@ -248,13 +389,14 @@
   <div class="table-wrap">
   <table>
     <tr><th>階段</th><th>你要花的時間</th><th>我要花的時間</th><th>日曆上的時間</th></tr>
-    <tr><td>① 準備（不搬會員）</td><td>約 1.5 小時</td><td>約 2～3 小時</td><td>2～3 天（多半在等你有空、等 Resend 驗證）</td></tr>
-    <tr><td>① 準備（要搬會員）</td><td>多 2～4 小時</td><td>多半天～1 天</td><td>多 3～7 天</td></tr>
+    <tr><td>⓪ 拿回 DNS（情況 A／B）</td><td>0～30 分</td><td>15 分（對照記錄）</td><td>A：0 天／B：1～2 天（等 Nameserver 生效）</td></tr>
+    <tr><td>⓪ 拿回 DNS（情況 C）</td><td>看註冊商</td><td>—</td><td>數天～數週</td></tr>
+    <tr><td>① 準備</td><td>約 1.5 小時</td><td>約 2～3 小時</td><td>2～3 天（多半在等你有空、等 Resend 驗證）</td></tr>
     <tr><td>② 切換當天</td><td>約 40 分</td><td>約 1 小時</td><td>1 小時，停機 5～15 分</td></tr>
     <tr><td>③ 收尾</td><td>約 20 分</td><td>約 1.5 小時</td><td>一週內陸續做完</td></tr>
   </table>
   </div>
-  <p style="color:var(--text-dim);font-size:.9rem;margin-top:16px">Google 搜尋結果全部換成新網址，通常要 2～6 週。只要 301 對照做好，排名不會掉。</p>
+  <p style="color:var(--text-dim);font-size:.9rem;margin-top:16px">舊站的商品網址（例如 <code>/product/detail/2432120</code>）不做轉址，切換後會變成 404，Google 大約幾週內會把它們從搜尋結果移除，換成新站的頁面。</p>
 </main>
 </body>
 </html>

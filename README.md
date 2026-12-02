@@ -41,6 +41,26 @@ Docker + Next.js 16 + PostgreSQL 18，串接**綠界 ECPay 金流、超商取貨
 **正式站一律用 `npm run seed -- --catalog-only`**，只更新品牌、分類、商品與首頁 banner。
 正式站的完整步驟見 [docs/deploy.md](docs/deploy.md) §7.9。
 
+### 同步到 Pinkoi
+
+`npm run export:pinkoi -- --template "<Pinkoi 模板.xlsx>"` 把同一份 `shopee.json` 填進 Pinkoi「大量建立商品」的模板
+（Pinkoi 設計館管理平台 → 商品管理 → 大量建立商品 → 下載模板，選「授權販售」「一般欄位」）。上傳只會建「草稿」，
+到草稿區檢查後再批次上架才會公開。完整規則寫在 `scripts/export-pinkoi.ts` 檔頭，重點：
+
+1. **只建 Pinkoi 已核准的授權品牌**（模板自帶清單），其他品牌整件略過，要先寄信給 Pinkoi 申請。
+2. **已在 Pinkoi 上的商品**列在 `prisma/seed-data/pinkoi-existing.json`（蝦皮商品 ID）。Pinkoi 那邊沒有我們的 ID，
+   這份清單只能人工維護 —— 每次上傳成功後把新建的 ID 加進去，下次才不會重複建。
+3. **圖片用蝦皮原圖**，不用官網裁過外框的版本：**先跑** `npm run pinkoi:gallery -- "<蝦皮匯出檔資料夾>"`，
+   再跑 `export:pinkoi`。每件最多 9 張，順序是主圖（有米色外框與品牌字樣的那張，當封面）→ 商品圖 → 規格圖 →
+   描述裡的照片，有尺寸表就放在最後一格。蝦皮上的圖全部可以用，說明卡也照放。
+   產出在 `out/pinkoi/gallery/`，要先放上正式站的 `/uploads/pinkoi/gallery/`，Pinkoi 才抓得到：
+   ```bash
+   tar -C out/pinkoi -cf - gallery | ssh sagon-root 'd=/var/lib/docker/volumes/sagon-prod_uploads/_data/pinkoi; mkdir -p $d && tar -xf - -C $d && chown -R 1000:1000 $d'
+   ```
+   已經上架的商品要換圖：後台「一般商品」勾選 →「批次處理」→「修改商品圖片」，可以一次處理多件；
+   「已下架」分頁沒有這個選項，要進單件編輯頁換圖 →「預覽」→「儲存編輯」（不要按「重新上架」）。
+4. 上傳後若有失敗，Pinkoi 會給一份「失敗筆數檔案」，錯誤寫在最後一欄。
+
 ---
 
 ## 快速開始

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ProductVariant, ShipmentStatus } from '@prisma/client'
+import type { OrderStatus, ProductVariant, ShipmentStatus } from '@prisma/client'
 import { db } from '@/lib/db'
 import { createTestOrder, createTestProduct } from '../factories'
 
@@ -37,14 +37,14 @@ beforeEach(async () => {
 })
 
 async function makeTcatShipment(
-  input: { shipmentNo?: string | null; shipmentStatus?: ShipmentStatus } = {},
+  input: { shipmentNo?: string | null; shipmentStatus?: ShipmentStatus; orderStatus?: OrderStatus } = {},
 ) {
   seq += 1
   const { order } = await createTestOrder({
     variant: sharedVariant,
     withReservations: false,
     shippingMethod: 'HOME',
-    status: 'PROCESSING',
+    status: input.orderStatus ?? 'PROCESSING',
     shipmentStatus: input.shipmentStatus ?? 'CREATED',
     shipmentOverrides: {
       shipmentNo: input.shipmentNo === undefined ? `OBT${String(seq).padStart(4, '0')}` : input.shipmentNo,
@@ -54,11 +54,15 @@ async function makeTcatShipment(
 }
 
 describe('pendingTcatParcelCount', () => {
-  it('只算黑貓、已配號、還沒被收走（CREATED）、也還沒排入收貨的單', async () => {
+  it('只算備貨中、黑貓、已配號、還沒被收走（CREATED）、也還沒排入收貨的單', async () => {
     await makeTcatShipment() // ✓
     await makeTcatShipment() // ✓
     await makeTcatShipment({ shipmentNo: null }) // 還沒建單
     await makeTcatShipment({ shipmentStatus: 'IN_TRANSIT' }) // 司機已收走
+    // 訂單已不在備貨中：貨態沒回寫，Shipment 還卡在 CREATED
+    await makeTcatShipment({ orderStatus: 'SHIPPED' })
+    await makeTcatShipment({ orderStatus: 'COMPLETED' })
+    await makeTcatShipment({ orderStatus: 'REFUNDED' })
     await createTestOrder({
       variant: sharedVariant,
       withReservations: false,

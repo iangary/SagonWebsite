@@ -12,7 +12,8 @@ import * as React from 'react'
  *   const [state, formAction, pending] = useActionState(updateThing, INITIAL)
  *   <form onSubmit={submitWithoutReset(formAction)}>
  *
- * 需要「成功後清空表單」的地方（例如新增優惠碼）不要用這個，維持 `<form action>`。
+ * 需要「成功後清空表單」的地方（例如新增優惠碼）也用這個，成功時自己 `formRef.current.reset()`
+ * 並把受控欄位的 state 一起歸位 —— 交給 `<form action>` 的話，驗證失敗也會被清空。
  */
 export function submitWithoutReset(action: (formData: FormData) => void) {
   return (event: React.FormEvent<HTMLFormElement>) => {

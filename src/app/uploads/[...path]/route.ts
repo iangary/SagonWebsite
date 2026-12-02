@@ -27,6 +27,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
   return new NextResponse(new Uint8Array(file.data), {
     headers: {
       'Content-Type': file.contentType,
+      // 不給長度就會走 chunked。Pinkoi 等外部平台用網址抓圖時要先看到檔案大小，
+      // 沒有這個標頭會讀到一半就斷線、回報「無法取得圖片」
+      'Content-Length': String(file.data.length),
       // 檔名是 UUID，內容不會就地更動（改圖等於換一個新檔名），所以可以放心 immutable。
       // 這比 Next 給 public 檔案的 `max-age=0` 好很多：商品頁的圖不會每次進站都重抓。
       'Cache-Control': 'public, max-age=31536000, immutable',
