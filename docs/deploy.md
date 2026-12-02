@@ -12,30 +12,37 @@
 
 ## 1. 網域與 DNS
 
-正式網域：`chenkuanyi.com.tw`
+正式網址：`https://www.sagan.com.tw`（`SITE_DOMAIN=sagan.com.tw`，裸網域 301 到 www）
+
+2026-11 以前的正式網域是 `chenkuanyi.com.tw`。它仍要續約、DNS 仍指向這台主機：
+`Caddyfile` 把它整站 301 到新網址，唯獨 `/api/ecpay/*` 直接收 —— 切換前建的單，
+綠界會一直把付款與物流通知送到舊網域，而綠界不跟 301（理由寫在 `Caddyfile`）。
 
 > **`.com.tw` 屬於 TWNIC 的屬性型網域，註冊需要公司或商業登記證明（統一編號）。**
 > 個人身分只能註冊 `.tw` 或 `.idv.tw`。若手上沒有登記證明，請改用 `.tw`
-> 並同步修改 `Caddyfile`、`.env`、`.env.production` 與綠界後台的回調網址。
+> 並同步修改 `Caddyfile`、`.env`、`.env.production`。綠界後台不用改：所有回呼網址都是每筆交易由 `APP_URL` 組出來帶給綠界的。
 
-需要兩筆 A 記錄，都指向 `103.1.221.67`：
+兩個網域各需要兩筆 A 記錄，都指向 `103.1.221.67`（`sagan.com.tw` 的 DNS 在 Cloudflare）：
 
 | 主機名稱 | 類型 | 值 |
 |---|---|---|
-| `@`（或 `chenkuanyi.com.tw`） | A | `103.1.221.67` |
-| `www` | A | `103.1.221.67` |
+| `sagan.com.tw` | A | `103.1.221.67` |
+| `www.sagan.com.tw` | A | `103.1.221.67` |
+| `chenkuanyi.com.tw` | A | `103.1.221.67` |
+| `www.chenkuanyi.com.tw` | A | `103.1.221.67` |
 
-確認生效（兩筆都要有回應才往下走）：
+確認生效（四筆都要有回應才往下走）：
 
 ```bash
+dig +short sagan.com.tw
+dig +short www.sagan.com.tw
 dig +short chenkuanyi.com.tw
 dig +short www.chenkuanyi.com.tw
 ```
 
 Caddy 申請憑證走 ACME HTTP-01 挑戰，**DNS 沒生效就簽不到憑證**，這一步要先做完。
 
-若暫時不打算開 `www`，請把 `Caddyfile` 最上面的 `www.{$SITE_DOMAIN}` 那段註解掉，
-否則 Caddy 會反覆嘗試簽發失敗並洗版 log。
+任何一個網域的 DNS 沒指過來，Caddy 會對它反覆嘗試簽發失敗並洗版 log（其他網域照常服務）。
 
 若要掛 Cloudflare，第一次簽憑證時請先關閉橘色雲（DNS only），簽發成功後再打開。
 
@@ -181,7 +188,7 @@ PGPASS=$(openssl rand -hex 24)
 cat > /srv/sagon/.env <<EOF
 IMAGE_PREFIX=ghcr.io/iangary/sagonwebsite
 IMAGE_TAG=latest
-SITE_DOMAIN=chenkuanyi.com.tw
+SITE_DOMAIN=sagan.com.tw
 POSTGRES_USER=sagon
 POSTGRES_PASSWORD=$PGPASS
 POSTGRES_DB=sagon
@@ -304,7 +311,7 @@ MAIL_FROM="莎岡選品店 <no-reply@mail.chenkuanyi.com.tw>"
 寄件位址用子網域 `mail.` 是刻意的：日後若做 EDM，行銷信被檢舉不會拖累訂單信的網域信譽。
 
 DNS 要有三筆記錄才寄得進 Gmail／Yahoo —— Resend 會給 SPF 與 DKIM，**DMARC 要自己加**
-（`_dmarc.mail.chenkuanyi.com.tw`，先 `p=none` 觀察兩週再收緊到 `quarantine`）。三者缺一就進垃圾桶。
+（`_dmarc.mail.chenkuanyi.com.tw`；換成 `mail.sagan.com.tw` 之後是 `_dmarc.mail.sagan.com.tw`，先 `p=none` 觀察兩週再收緊到 `quarantine`）。三者缺一就進垃圾桶。
 
 ⚠️ Resend 免費方案是 **100 封/日的硬上限**，不是超額計費。以每張訂單約 2.5 封計，
 日訂單超過 ~35 張就會撞頂；撞頂後 `send-email` job 會不斷重試並累積到死信佇列，
@@ -467,7 +474,7 @@ docker image prune -af --filter "until=168h"
 |---|---|---|---|
 | 1 | 設定備份並做一次還原演練 | 這台沒有主機層備份，volume 掛了訂單全沒 | §8 |
 | 2 | 建立 swap | 4GB 無 swap，尖峰時 OOM killer 會砍掉 PostgreSQL | §4 |
-| 3 | 綠界後台的 callback 網址指向正式網域 | 客人付了錢但訂單停在未付款，且不會有錯誤訊息 | — |
+| 3 | `APP_URL` 是 https 正式網域（綠界的 ReturnURL／PaymentInfoURL／ServerReplyURL 都是每筆交易由它組出來帶過去的，綠界後台沒有要填的回呼網址） | 客人付了錢但訂單停在未付款，且不會有錯誤訊息 | — |
 | 4 | `ECPAY_*` / `TCAT_*` 換成正式金鑰，`ECPAY_ENV=production` | 金流走測試站，等於沒收到錢 | §6.4 |
 | 5 | 填 `SMTP_PASS` 並設定 SPF / DKIM / DMARC | 訂單通知信寄不出去或進垃圾桶 | §6 |
 | 6 | 填 `SHOP_TAX_ID` | 電子收據上的統編是錯的 | §6.4 |
@@ -621,7 +628,7 @@ crontab -e
 # 30 5 * * 0 docker system prune -af --filter "until=168h" >> /var/log/docker-prune.log 2>&1
 ```
 
-監控：UptimeRobot 免費版監看 `https://chenkuanyi.com.tw/api/health`，5 分鐘一次。
+監控：UptimeRobot 免費版監看 `https://www.sagan.com.tw/api/health`，5 分鐘一次。
 
 看資源用量：
 
@@ -639,9 +646,9 @@ df -h
 |---|---|
 | `required` 錯誤 | `/srv/sagon/.env` 沒建或少變數（不是 `.env.production`）|
 | web 反覆重啟 | `docker compose logs web`。多半是 `.env.production` 少了必填變數 —— `src/lib/env.ts` 啟動時強驗證，缺一個就 throw |
-| 中文站 `ERR_TOO_MANY_REDIRECTS`（`/en` 正常）| `src/proxy.ts` 用 `auth()` 包住了 next-intl，讓 `AUTH_URL` 的 origin 汙染語系 rewrite。徵兆是 `curl -D - https://chenkuanyi.com.tw/` 出現兩個 `Via: 1.1 Caddy` 與絕對網址的 `X-Middleware-Rewrite`；正常時 rewrite 是相對路徑 `/zh-TW`。**不要靠刪 `AUTH_URL` 解決**，那會改壞 SSO 登入，見下一列 |
-| Google／LINE 登入被 `redirect_uri_mismatch` 擋下 | `.env.production` 少了 `AUTH_URL`。用 `curl -s https://chenkuanyi.com.tw/api/auth/providers` 看 `callbackUrl`，出現 `0.0.0.0:3000` 就是它。補回去再 `up -d --force-recreate web` |
+| 中文站 `ERR_TOO_MANY_REDIRECTS`（`/en` 正常）| `src/proxy.ts` 用 `auth()` 包住了 next-intl，讓 `AUTH_URL` 的 origin 汙染語系 rewrite。徵兆是 `curl -D - https://www.sagan.com.tw/` 出現兩個 `Via: 1.1 Caddy` 與絕對網址的 `X-Middleware-Rewrite`；正常時 rewrite 是相對路徑 `/zh-TW`。**不要靠刪 `AUTH_URL` 解決**，那會改壞 SSO 登入，見下一列 |
+| Google／LINE 登入被 `redirect_uri_mismatch` 擋下 | `.env.production` 少了 `AUTH_URL`。用 `curl -s https://www.sagan.com.tw/api/auth/providers` 看 `callbackUrl`，出現 `0.0.0.0:3000` 就是它。補回去再 `up -d --force-recreate web` |
 | 憑證簽不到 | DNS 未生效、80 埠被擋、或 Cloudflare 橘色雲開著 |
-| 綠界回調沒反應 | `APP_URL` 是否為 https 正式網域；綠界後台的回調網址是否同步更新 |
+| 綠界回調沒反應 | `APP_URL` 是否為 `https://www.sagan.com.tw`（回呼網址是每筆交易由它組出來的，綠界後台沒有要改的地方）。切換前建的單打舊網域，看 `Caddyfile` 的 chenkuanyi 區塊是否仍放行 `/api/ecpay/*` |
 | 訂單付款成功但沒開電子收據 | `docker compose logs worker`；確認 Redis 活著、worker 沒掛 |
 | 磁碟滿 | `docker system prune -af`；檢查 `/srv/sagon/backups` 是否堆積 |
