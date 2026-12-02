@@ -21,14 +21,18 @@ import { buildPickupCall, composePickupMemo } from '@/lib/tcat/pickup'
  */
 
 /**
- * 待交寄：託運單已成立、貨態還沒進到集貨、也還沒排進任何一趟收貨的黑貓單。
+ * 待交寄：訂單還在備貨中、託運單已成立、貨態還沒進到集貨、也還沒排進任何一趟收貨的黑貓單。
  * CREATED = 已配號還在我們手上；一旦進 IN_TRANSIT 就代表司機收走了。
+ *
+ * 訂單狀態要另外看：黑貓貨態不一定會回寫（測試單、手動標出貨、退款），
+ * 只看 Shipment 的話，已出貨／已完成／已退款的單會一直卡在 CREATED 被算進來。
  */
 const PENDING_PARCEL_WHERE = {
   logisticsSubType: 'TCAT',
   shipmentNo: { not: null },
   status: 'CREATED',
   pickupCallId: null,
+  order: { status: 'PROCESSING' },
 } satisfies Prisma.ShipmentWhereInput
 
 export async function pendingTcatParcelCount(): Promise<number> {
