@@ -60,7 +60,7 @@ const SKIPPED = 'skipped' as const
 const DOWNLOAD_RETRIES = 3
 
 /** 匯出檔前 6 列是欄位代碼、範本 id、中文欄名、必填說明、填寫說明，第 7 列起才是商品 */
-const HEADER_ROWS = 6
+export const HEADER_ROWS = 6
 
 /**
  * 蝦皮規定價格至少 1 元，賣場用 2 元當「洽詢／暫不販售」的佔位價。
@@ -143,9 +143,9 @@ function columnIndex(ref: string): number {
   return n - 1
 }
 
-type Row = (string | null)[]
+export type Row = (string | null)[]
 
-function readFirstSheet(file: string): Row[] {
+export function readFirstSheet(file: string): Row[] {
   const zip = unzipSync(readFileSync(file))
   const shared: string[] = []
   const sst = zip['xl/sharedStrings.xml']
@@ -179,7 +179,7 @@ function readFirstSheet(file: string): Row[] {
   return rows
 }
 
-function latestExport(dir: string, files: string[], kind: string): string {
+export function latestExport(dir: string, files: string[], kind: string): string {
   const matched = files.filter((f) => f.startsWith(`mass_update_${kind}_info_`) && f.endsWith('.xlsx')).sort()
   const latest = matched.at(-1)
   if (!latest) throw new Error(`${dir} 裡找不到 mass_update_${kind}_info_*.xlsx`)
@@ -299,7 +299,7 @@ export function variantIsPreorder(rawVariantName: string | null, rawProductName:
 // 描述：蝦皮是純文字，圖片以獨立一行的網址出現
 // ---------------------------------------------------------------------------
 
-const SHOPEE_IMAGE_URL = /^https:\/\/[a-z0-9.-]*shopeesz\.com\/file\/([a-z0-9-]+)$/i
+export const SHOPEE_IMAGE_URL = /^https:\/\/[a-z0-9.-]*shopeesz\.com\/file\/([a-z0-9-]+)$/i
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
