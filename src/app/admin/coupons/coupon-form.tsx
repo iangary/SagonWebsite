@@ -7,6 +7,7 @@ import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input, Select, Field } from '@/components/ui/input'
 import { useToast } from '@/components/ui/toast'
+import { submitWithoutReset } from '@/components/admin/submit-without-reset'
 import { createCoupon, toggleCoupon, type CouponFormState } from './actions'
 
 const INITIAL: CouponFormState = { ok: false }
@@ -23,6 +24,7 @@ export function CouponForm() {
     if (state.ok && state.message) {
       toast(state.message)
       formRef.current?.reset()
+      setType('FIXED')
       setOpen(false)
       router.refresh()
     }
@@ -41,7 +43,10 @@ export function CouponForm() {
   }
 
   return (
-    <form ref={formRef} action={formAction} className="border border-cream-200 bg-white p-5">
+    // 不用 <form action>：驗證失敗時它會自動 reset，打好的內容被清掉，
+    // 類型下拉跳回「固定金額」但 type 還是免運，金額欄位就卡在 disabled 送不出去。
+    // 成功後的清空由上面的 effect 自己做。
+    <form ref={formRef} onSubmit={submitWithoutReset(formAction)} className="border border-cream-200 bg-white p-5">
       <h2 className="mb-5 text-sm tracking-[0.1em]">新增折扣碼</h2>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

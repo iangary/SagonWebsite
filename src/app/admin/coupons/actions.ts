@@ -24,7 +24,11 @@ const schema = z
       .regex(/^[A-Z0-9_-]+$/, '折扣碼只能使用英數、底線與連字號'),
     description: z.string().trim().max(100).optional().default(''),
     type: z.enum(['PERCENT', 'FIXED', 'FREE_SHIPPING']),
-    value: z.coerce.number().int().min(0).max(1_000_000),
+    // 免運時欄位是 disabled，不會出現在 FormData 裡；空值當 0，交給下面依類型檢查
+    value: z.preprocess(
+      (v) => (v === undefined || v === '' ? 0 : v),
+      z.coerce.number().int().min(0).max(1_000_000),
+    ),
     minSubtotal: z.coerce.number().int().min(0).max(1_000_000),
     perUserLimit: z.coerce.number().int().min(1).max(100),
     usageLimit: z.string().optional().default(''),
