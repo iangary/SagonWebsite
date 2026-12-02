@@ -128,11 +128,13 @@
 
   <h2>⓪ 先拿回 DNS 的控制權（最優先）</h2>
 
+  <div class="callout info"><b>✓ 2026-12-02 已完成（走情況 B）</b>sagan.com.tw 的 DNS 已經搬到你自己的 Cloudflare 帳號（DNS 主機 <code>dara</code>／<code>keenan.ns.cloudflare.com</code>）。<code>www</code> 照舊指到廠商的 CloudFront；裸網域由 Cloudflare 302 轉到 www，http、https 都會轉，也會保留路徑和參數。舊站沒有中斷。切換當天改的是<b>你自己的 Cloudflare</b>，不用等廠商。</div>
+
   <p>整個流程最關鍵的一步，就是在 Cloudflare 把網域指到我們的主機。所以要先確認兩個帳號在誰手上：</p>
   <div class="table-wrap">
   <table>
     <tr><th>帳號</th><th>用來做什麼</th><th>怎麼確認</th></tr>
-    <tr><td><b>網域註冊商</b><br>中華電信 HiNet，用同事的帳號買的（2025-07-29 註冊，<b>2027-07-29 到期</b>）</td><td>決定 DNS 交給誰管（Nameserver），也管續約</td><td>找當初的購買或續約收據、付款通知信。要確認<b>你自己登得進去</b>，而且到期日還很久</td></tr>
+    <tr><td><b>網域註冊商</b><br>中華電信 HiNet（<a href="https://domain.hinet.net/#/maininfo" target="_blank" rel="noopener">domain.hinet.net ↗</a>），✓ 你登得進去。2025-07-29 由同事購買，<b>2027-07-29 到期</b></td><td>決定 DNS 交給誰管（Nameserver），也管續約</td><td>找當初的購買或續約收據、付款通知信。要確認<b>你自己登得進去</b>，而且到期日還很久</td></tr>
     <tr><td><b>Cloudflare 帳號</b></td><td>實際的 DNS 記錄（網站指到哪台主機）</td><td>用你的信箱登入 Cloudflare，看得到 sagan.com.tw 就是你的；看不到就是在廠商的帳號裡</td></tr>
   </table>
   </div>
