@@ -41,9 +41,9 @@ import sharp from 'sharp'
 import { detectFrame, isSizeChart } from './image-frame'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const OUT_JSON = path.join(ROOT, 'prisma', 'seed-data', 'shopee.json')
-const IMAGE_ROOT = path.join(ROOT, 'public', 'uploads', 'shopee')
-const IMAGE_URL_PREFIX = '/uploads/shopee'
+export const OUT_JSON = path.join(ROOT, 'prisma', 'seed-data', 'shopee.json')
+export const IMAGE_ROOT = path.join(ROOT, 'public', 'uploads', 'shopee')
+export const IMAGE_URL_PREFIX = '/uploads/shopee'
 
 /** 與後台上傳（lib/uploads.ts）一致：WebP、最長邊 1600、品質 82 */
 const MAX_DIMENSION = 1600
@@ -56,7 +56,7 @@ const FRAME_INSET = 0.01
 /** 蝦皮「尺寸表」欄位的圖一律不收，官網的尺寸寫在描述文字裡 */
 const SIZE_CHART_ROLE = '尺寸表'
 /** 外框與尺寸表的處理見 scripts/image-frame.ts */
-const SKIPPED = 'skipped' as const
+export const SKIPPED = 'skipped' as const
 const DOWNLOAD_RETRIES = 3
 
 /** 匯出檔前 6 列是欄位代碼、範本 id、中文欄名、必填說明、填寫說明，第 7 列起才是商品 */
@@ -447,6 +447,52 @@ async function findPrevious(job: ImageJob): Promise<string | null> {
   return files.find((f) => f === legacy || (f !== job.file && f.endsWith(suffix))) ?? null
 }
 
+/**
+ * 一張商品圖的處理：轉正、裁掉外框（米色底 + 四角 logo、或補白邊成正方形）、縮到最長邊 maxDimension、存成 WebP。
+ * skipSizeChart：看起來像白底線稿尺寸表的回傳 SKIPPED（蝦皮的圖分不出用途才需要；用途已知的素材不必猜）。
+ */
+export async function encodeProductImage(
+  input: Buffer,
+  maxDimension: number = MAX_DIMENSION,
+  { skipSizeChart = false }: { skipSizeChart?: boolean } = {},
+): Promise<{ data: Buffer; width: number; height: number } | typeof SKIPPED> {
+  // 先轉正並解成原始像素，裁切、縮圖都從這份做，只在最後存 WebP 時壓縮一次
+  const decoded = await sharp(input).rotate().removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const raw = { raw: { width: decoded.info.width, height: decoded.info.height, channels: decoded.info.channels } }
+  const meta = decoded.info
+  const { data, info } = await sharp(decoded.data, raw)
+    .resize(ANALYSIS_SIZE, ANALYSIS_SIZE, { fit: 'inside' })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const preview = { data, width: info.width, height: info.height }
+  if (skipSizeChart && isSizeChart(preview)) return SKIPPED
+
+  let pipeline = sharp(decoded.data, raw)
+  const frame = detectFrame(preview)
+  if (frame) {
+    // 換回原圖座標，四邊再內縮一點：分析圖的誤差，以及有些框在照片外緣還描了一圈細線
+    const k = meta.width / info.width
+    const insetX = Math.round(frame.width * k * FRAME_INSET)
+    const insetY = Math.round(frame.height * k * FRAME_INSET)
+    const fullW = meta.width
+    const fullH = meta.height
+    const left = Math.min(Math.round(frame.left * k) + insetX, fullW - 1)
+    const top = Math.min(Math.round(frame.top * k) + insetY, fullH - 1)
+    pipeline = pipeline.extract({
+      left,
+      top,
+      width: Math.min(Math.round(frame.width * k) - insetX * 2, fullW - left),
+      height: Math.min(Math.round(frame.height * k) - insetY * 2, fullH - top),
+    })
+  }
+  const output = await pipeline
+    .resize({ width: maxDimension, height: maxDimension, fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: WEBP_QUALITY })
+    .toBuffer({ resolveWithObject: true })
+  return { data: output.data, width: output.info.width, height: output.info.height }
+}
+
 async function downloadOne(job: ImageJob): Promise<ShopeeImage | typeof SKIPPED> {
   if (job.role === SIZE_CHART_ROLE) return SKIPPED
   const dir = path.join(IMAGE_ROOT, job.productId)
@@ -468,47 +514,13 @@ async function downloadOne(job: ImageJob): Promise<ShopeeImage | typeof SKIPPED>
     try {
       const res = await fetch(job.url, { signal: AbortSignal.timeout(60_000) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      // 先轉正並解成原始像素，裁切、縮圖都從這份做，只在最後存 WebP 時壓縮一次
-      const decoded = await sharp(Buffer.from(await res.arrayBuffer()))
-        .rotate()
-        .removeAlpha()
-        .raw()
-        .toBuffer({ resolveWithObject: true })
-      const raw = { raw: { width: decoded.info.width, height: decoded.info.height, channels: decoded.info.channels } }
-      const meta = decoded.info
-      const { data, info } = await sharp(decoded.data, raw)
-        .resize(ANALYSIS_SIZE, ANALYSIS_SIZE, { fit: 'inside' })
-        .removeAlpha()
-        .raw()
-        .toBuffer({ resolveWithObject: true })
-      const preview = { data, width: info.width, height: info.height }
-      if (isSizeChart(preview)) return SKIPPED
-
-      let pipeline = sharp(decoded.data, raw)
-      const frame = detectFrame(preview)
-      if (frame) {
-        // 換回原圖座標，四邊再內縮一點：分析圖的誤差，以及有些框在照片外緣還描了一圈細線
-        const k = meta.width / info.width
-        const insetX = Math.round(frame.width * k * FRAME_INSET)
-        const insetY = Math.round(frame.height * k * FRAME_INSET)
-        const fullW = meta.width
-        const fullH = meta.height
-        const left = Math.min(Math.round(frame.left * k) + insetX, fullW - 1)
-        const top = Math.min(Math.round(frame.top * k) + insetY, fullH - 1)
-        pipeline = pipeline.extract({
-          left,
-          top,
-          width: Math.min(Math.round(frame.width * k) - insetX * 2, fullW - left),
-          height: Math.min(Math.round(frame.height * k) - insetY * 2, fullH - top),
-        })
-      }
-      const output = await pipeline
-        .resize({ width: job.maxDimension, height: job.maxDimension, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: WEBP_QUALITY })
-        .toBuffer({ resolveWithObject: true })
+      const output = await encodeProductImage(Buffer.from(await res.arrayBuffer()), job.maxDimension, {
+        skipSizeChart: true,
+      })
+      if (output === SKIPPED) return SKIPPED
       await mkdir(path.dirname(dest), { recursive: true })
       await writeFile(dest, output.data)
-      return { url: publicUrl, width: output.info.width, height: output.info.height }
+      return { url: publicUrl, width: output.width, height: output.height }
     } catch (error) {
       lastError = error
       // 404 重試也不會好

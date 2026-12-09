@@ -562,6 +562,38 @@ ssh root@103.1.221.67 'cd /srv/sagon && docker compose -f docker-compose.prod.ym
 > 哪天更新頻繁到嫌慢，再改用 rsync 只送差異。
 > 也注意 `sagon-backup` 每天會把整個 uploads 打包，圖片量增加後備份檔跟著變大。
 
+#### 只上幾款新品（官網新品更新包）
+
+§7.9 的 seed 以整份蝦皮匯出檔為準，會把**所有**商品的庫存蓋回匯出當下的數字 —— 只想上幾款新品時不能用。
+改用「官網新品更新包」（一份新品清單 Excel ＋ `商品素材/<各款>/` 的文案與圖片，結構見
+`scripts/import-product-pack.ts` 檔頭），只動清單上那幾款，其他商品完全不碰。
+
+本機：轉圖、產生 JSON，先在本機資料庫試跑並看過商品頁：
+
+```bash
+npm run import:pack -- "C:/Users/user/Downloads/SAGAN_Ian_官網新品更新包_2026-12-08"
+npx tsx --env-file=.env scripts/upsert-products.ts prisma/seed-data/pack-<更新包名稱>.json --dry-run
+```
+
+正式站：一樣先 `sagon-backup`、圖片先上。只打包這幾款的資料夾（`<ID…>` 換成清單上的蝦皮商品 ID）：
+
+```bash
+tar -cf pack-images.tar -C public/uploads shopee/<ID1> shopee/<ID2>
+scp pack-images.tar prisma/seed-data/pack-<更新包名稱>.json scripts/upsert-products.ts sagon-root:/srv/sagon/seed-data/
+ssh sagon-root 'docker run --rm -v sagon-prod_uploads:/u -v /srv/sagon/seed-data:/in alpine sh -c "tar -xf /in/pack-images.tar -C /u && chown -R 1000:1000 /u/shopee" && rm /srv/sagon/seed-data/pack-images.tar'
+```
+
+`upsert-products.ts` 只依賴 `@prisma/client`，直接掛進 worker 容器跑，不必等 CI 重建 image。
+先 `--dry-run` 看每款的前後差異（價格、庫存、預購、圖數，有未付款訂單佔庫存會警告），沒問題再拿掉：
+
+```bash
+ssh sagon-root 'cd /srv/sagon && docker compose -f docker-compose.prod.yml run --rm --no-deps -v /srv/sagon/seed-data:/app/import:ro worker npx tsx import/upsert-products.ts import/pack-<更新包名稱>.json --dry-run'
+```
+
+寫入後這幾款的 `publishedAt` 是當下時間，會排在「最新上架」最前面（依清單順序）。
+跑完刪掉主機上的 JSON 與腳本。`import:pack` 也會把這幾款併進本機的 `shopee.json`，
+日後整包重灌（§7.9）或 `export:pinkoi` 不會少了它們 —— 但整包重灌前仍應重新匯出蝦皮檔。
+
 ### 7.10 匯入舊網站（WACA）的會員
 
 在本機把 Excel 轉成 JSON（含個資，放在已 `.gitignore` 的 `prisma/seed-data/`）並先在本機試跑：
