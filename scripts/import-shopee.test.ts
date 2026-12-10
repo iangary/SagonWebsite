@@ -9,13 +9,30 @@ import {
   parseDescription,
   renderDescription,
   summaryOf,
+  stripInStockTag,
   variantIsPreorder,
   type ShopeeImage,
 } from './import-shopee'
 
+describe('stripInStockTag', () => {
+  it.each([
+    ['【現貨】ULLALA韓國睡衣 Forli 洋裝｜粉米色玫瑰 26F', 'ULLALA韓國睡衣 Forli 洋裝｜粉米色玫瑰 26F'],
+    ['【最後現貨】FOTL韓國限定 Vintage Ring手工戒指｜925銀 Black', 'FOTL韓國限定 Vintage Ring手工戒指｜925銀 Black'],
+    ['【現貨，送髮圈】ULLALA 閱讀之間睡衣套裝｜淡粉小玫瑰 26S', '【送髮圈】ULLALA 閱讀之間睡衣套裝｜淡粉小玫瑰 26S'],
+    ['【現貨L】ULLALA BASIC睡衣套裝｜60支棉・粉紅條紋 26S', 'ULLALA BASIC睡衣套裝｜60支棉・粉紅條紋 26S'],
+    ['【最後現貨，已斷貨】LUNALUZ 朱依紋印花兩件式睡衣｜版型偏寬鬆', 'LUNALUZ 朱依紋印花兩件式睡衣｜版型偏寬鬆'],
+    ['韓國Maison de Paris｜現貨｜朱依紋奢華法式 4人份防水桌巾', '韓國Maison de Paris｜朱依紋奢華法式 4人份防水桌巾'],
+    ['【預購｜LUNALUZ 台灣經銷】柔夜之詩睡衣洋裝', '【預購｜LUNALUZ 台灣經銷】柔夜之詩睡衣洋裝'],
+  ])('%s', (raw, expected) => {
+    expect(stripInStockTag(raw)).toBe(expected)
+  })
+})
+
 describe('cleanProductName', () => {
   it.each([
-    ['【現貨】SAGAN莎岡選品店｜ULLALA韓國睡衣 Lena 睡衣套裝｜石竹粉色 26F', '【現貨】ULLALA韓國睡衣 Lena 睡衣套裝｜石竹粉色 26F'],
+    ['【現貨】SAGAN莎岡選品店｜ULLALA韓國睡衣 Lena 睡衣套裝｜石竹粉色 26F', 'ULLALA韓國睡衣 Lena 睡衣套裝｜石竹粉色 26F'],
+    ['【現貨】】ULLALA韓國睡衣 Emilio 套裝｜卡其色 26F', 'ULLALA韓國睡衣 Emilio 套裝｜卡其色 26F'],
+    ['【現貨｜LUNALUZ 台灣經銷】柔夜之詩睡衣洋裝', '【LUNALUZ 台灣經銷】柔夜之詩睡衣洋裝'],
     ['【預購｜LUNALUZ 台灣經銷｜SAGAN莎岡選品店】柔夜之詩睡衣洋裝', '【預購｜LUNALUZ 台灣經銷】柔夜之詩睡衣洋裝'],
     ['⛔完售🔖開立發票｜SAGAN莎岡選品｜韓國 carol｜可圓領 可V領  二種穿法', '⛔完售｜韓國 carol｜可圓領 可V領 二種穿法'],
     ['|80支棉奢華蕾絲睡袍｜SAGAN莎岡選品®開立發票', '80支棉奢華蕾絲睡袍'],

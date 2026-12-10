@@ -192,7 +192,8 @@ export function latestExport(dir: string, files: string[], kind: string): string
 
 /**
  * 蝦皮標題塞了很多給蝦皮搜尋用的店名與發票字樣，在自己的官網上是雜訊。
- * 只拔掉店名／發票這類字，【預購】【現貨】這類出貨狀態留著 —— 那是客人需要知道的。
+ * 拔掉店名／發票這類字，以及【現貨】—— 官網上沒標預購的就是現貨，不必寫。
+ * 【預購…】留著：那是客人需要知道的出貨狀態。
  */
 const STORE_NOISE: RegExp[] = [
   // 要加 u 旗標：🔖 在 UTF-16 是兩個碼元，少了 u 的話 ? 只作用在後半個
@@ -205,9 +206,36 @@ const STORE_NOISE: RegExp[] = [
   /®/g,
 ]
 
+/**
+ * 拿掉標題裡的現貨字樣：【現貨】【最後現貨】【現貨L】整個拿掉；
+ * 【現貨，送髮圈】【現貨｜LUNALUZ 台灣經銷】只拿掉現貨那段，其他字留著；｜現貨｜也拿掉。
+ * scripts/strip-instock-tag.ts 清正式站既有名稱時用同一套規則，改這裡要一起改。
+ */
+export function stripInStockTag(name: string): string {
+  return (
+    name
+      // 【…】裡逗號／｜分開的每一段，含「現貨」或「已斷貨」的拿掉；整個括號都空了就連括號一起拿掉。
+      // 蝦皮標題常打錯成「【現貨】】」，多的單邊括號跟著整段一起處理
+      .replace(/【([^】]*)】+/g, (whole, inner: string) => {
+        if (!/現貨/.test(inner)) return whole
+        const kept = inner
+          .split(/[，,｜|]/)
+          .map((s) => s.trim())
+          .filter((s) => s && !/現貨|已斷貨/.test(s))
+        return kept.length > 0 ? `【${kept.join('｜')}】` : ' '
+      })
+      // 不在括號裡的「｜現貨｜」「現貨｜…」
+      .replace(/[｜|]\s*現貨\s*(?=[｜|])/g, '')
+      .replace(/^\s*現貨\s*[｜|]/, '')
+      .replace(/[ \t　]+/g, ' ')
+      .trim()
+  )
+}
+
 export function cleanProductName(raw: string): string {
   let s = raw
   for (const re of STORE_NOISE) s = s.replace(re, ' ')
+  s = stripInStockTag(s)
   s = s
     .replace(/\|/g, '｜')
     .replace(/[ \t\u3000]+/g, ' ')
