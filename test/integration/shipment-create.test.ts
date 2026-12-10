@@ -40,6 +40,9 @@ import {
   advanceOrderForShipmentStatus,
   createShipmentForOrder,
   handleLogisticsReply,
+  logisticsTradeNoFor,
+  recreateCvsShipment,
+  RECREATED_STATUS_CODE,
 } from '@/lib/orders/logistics'
 
 const createShipmentMock = vi.mocked(createShipment)
@@ -402,6 +405,153 @@ describe('handleLogisticsReply', () => {
 })
 
 // ---------------------------------------------------------------------------
+// recreateCvsShipment（超商寄件單過期，作廢重建）
+// ---------------------------------------------------------------------------
+
+describe('recreateCvsShipment', () => {
+  async function cvsOrderWithShipment(overrides: Record<string, unknown> = {}) {
+    return createTestOrder({
+      status: 'PROCESSING',
+      paymentStatus: 'PAID',
+      shipmentStatus: 'CREATED',
+      shipmentOverrides: {
+        allPayLogisticsId: 'OLD-ALP',
+        shipmentNo: 'OLD-CPN',
+        cvsValidationNo: '9999',
+        ...overrides,
+      },
+    })
+  }
+
+  function createdOk(id: string) {
+    return {
+      ok: true as const,
+      allPayLogisticsId: `ALP-${id}`,
+      shipmentNo: `CPN-${id}`,
+      cvsValidationNo: '1111',
+      raw: {},
+    }
+  }
+
+  it('作廢舊單、用新編號（L2）重新建單，舊單的編號完整留在物流軌跡', async () => {
+    const { order } = await cvsOrderWithShipment()
+    createShipmentMock.mockResolvedValue(createdOk('2'))
+
+    await recreateCvsShipment(order.id, 'admin@test.local')
+
+    expect(createShipmentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ merchantTradeNo: `${order.orderNo}L2` }),
+    )
+    const fresh = await reloadOrder(order.id)
+    expect(fresh.shipment?.allPayLogisticsId).toBe('ALP-2')
+    expect(fresh.shipment?.shipmentNo).toBe('CPN-2')
+    expect(fresh.shipment?.status).toBe('CREATED')
+
+    const voided = fresh.shipment!.logs.find((l) => l.statusCode === RECREATED_STATUS_CODE)!
+    expect(voided.message).toContain('OLD-ALP')
+    expect(voided.message).toContain('OLD-CPN')
+    expect(voided.message).toContain(`${order.orderNo}L`)
+    expect(voided.message).toContain('admin@test.local')
+  })
+
+  it('再重建一次就是 L3', async () => {
+    const { order } = await cvsOrderWithShipment()
+    createShipmentMock.mockResolvedValueOnce(createdOk('2')).mockResolvedValueOnce(createdOk('3'))
+
+    await recreateCvsShipment(order.id, 'a')
+    await recreateCvsShipment(order.id, 'a')
+
+    expect(createShipmentMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ merchantTradeNo: `${order.orderNo}L3` }),
+    )
+  })
+
+  it('綠界建新單失敗：舊單已作廢、新單 FAILED；再按「建立物流訂單」沿用同一個新編號 L2', async () => {
+    const { order } = await cvsOrderWithShipment()
+    createShipmentMock.mockResolvedValueOnce({ ok: false, error: '門市暫停服務', raw: {} })
+
+    await expect(recreateCvsShipment(order.id, 'a')).rejects.toThrow('建立物流訂單失敗')
+    const failed = await reloadOrder(order.id)
+    expect(failed.shipment?.status).toBe('FAILED')
+    expect(failed.shipment?.allPayLogisticsId).toBeNull()
+
+    createShipmentMock.mockResolvedValueOnce(createdOk('2'))
+    await createShipmentForOrder(order.id)
+    expect(createShipmentMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ merchantTradeNo: `${order.orderNo}L2` }),
+    )
+  })
+
+  it('舊單之後才進來的回拋：只留軌跡，不動新單的狀態', async () => {
+    const { order } = await cvsOrderWithShipment()
+    createShipmentMock.mockResolvedValue(createdOk('2'))
+    await recreateCvsShipment(order.id, 'a')
+
+    await handleLogisticsReply({
+      AllPayLogisticsID: 'OLD-ALP',
+      MerchantTradeNo: `${order.orderNo}L`,
+      RtnCode: '3021',
+      RtnMsg: '舊單失效',
+      UpdateStatusDate: '2026/12/15 10:00:00',
+    })
+
+    const fresh = await reloadOrder(order.id)
+    expect(fresh.shipment?.status).toBe('CREATED')
+    expect(fresh.shipment?.allPayLogisticsId).toBe('ALP-2')
+    expect(fresh.shipment?.logs.some((l) => l.message.includes('已作廢的舊寄件單'))).toBe(true)
+  })
+
+  it('新單的回拋比 Create 回應先到：用 L2 編號照樣對得到', async () => {
+    const { order } = await cvsOrderWithShipment()
+    // 綠界建單失敗，新單停在沒有編號的狀態，此時 L2 的回拋進來
+    createShipmentMock.mockResolvedValueOnce({ ok: false, error: 'timeout', raw: {} })
+    await expect(recreateCvsShipment(order.id, 'a')).rejects.toThrow()
+
+    await handleLogisticsReply({
+      AllPayLogisticsID: 'ALP-NEW',
+      MerchantTradeNo: `${order.orderNo}L2`,
+      RtnCode: '300',
+      RtnMsg: '訂單處理中',
+      CVSPaymentNo: 'CPN-NEW',
+    })
+
+    const fresh = await reloadOrder(order.id)
+    expect(fresh.shipment?.allPayLogisticsId).toBe('ALP-NEW')
+    expect(fresh.shipment?.shipmentNo).toBe('CPN-NEW')
+    expect(fresh.shipment?.status).toBe('CREATED')
+  })
+
+  it('守衛：已寄出、宅配、還沒建過單都不能重建', async () => {
+    const { order: shipped } = await cvsOrderWithShipment()
+    await db.shipment.update({ where: { orderId: shipped.id }, data: { status: 'IN_TRANSIT' } })
+    await expect(recreateCvsShipment(shipped.id, 'a')).rejects.toThrow('包裹已經寄出')
+
+    const { order: home } = await createTestOrder({
+      status: 'PROCESSING',
+      shippingMethod: 'HOME',
+      shipmentStatus: 'CREATED',
+      shipmentOverrides: { shipmentNo: 'TCAT1' },
+    })
+    await expect(recreateCvsShipment(home.id, 'a')).rejects.toThrow('只有超商取貨')
+
+    const { order: fresh } = await createTestOrder({ status: 'PROCESSING' })
+    await expect(recreateCvsShipment(fresh.id, 'a')).rejects.toThrow('還沒有物流單')
+
+    expect(createShipmentMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('logisticsTradeNoFor', () => {
+  it('第一張 L、之後 L2/L3；超過 20 字截訂單編號不截後綴', () => {
+    expect(logisticsTradeNoFor('SGABC', 1)).toBe('SGABCL')
+    expect(logisticsTradeNoFor('SGABC', 2)).toBe('SGABCL2')
+    const long = 'X'.repeat(20)
+    expect(logisticsTradeNoFor(long, 1)).toHaveLength(20)
+    expect(logisticsTradeNoFor(long, 12)).toBe(`${'X'.repeat(17)}L12`)
+  })
+})
+
+// ---------------------------------------------------------------------------
 // advanceOrderForShipmentStatus（物流狀態帶動訂單狀態）
 // ---------------------------------------------------------------------------
 
@@ -426,6 +576,25 @@ describe('advanceOrderForShipmentStatus', () => {
     expect((await reloadOrder(c.id)).status).toBe('COMPLETED')
     // 取貨完成不寄信（目前沒有這個範本）
     expect(enqueueMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('貨到付款取貨：標記已收款、訂單完成，但不寄「付款成功」信（客人已當面付款取貨）', async () => {
+    const { order } = await createTestOrder({
+      status: 'SHIPPED',
+      paymentStatus: 'AWAITING_COLLECTION',
+    })
+    await db.payment.updateMany({
+      where: { orderId: order.id },
+      data: { provider: 'COD', choosePayment: 'COD' },
+    })
+
+    await advanceOrderForShipmentStatus(order.id, 'PICKED_UP')
+
+    const fresh = await reloadOrder(order.id)
+    expect(fresh.status).toBe('COMPLETED')
+    expect(fresh.payment?.status).toBe('PAID')
+    expect(fresh.paidAt).not.toBeNull()
+    expect(enqueueMock).not.toHaveBeenCalled()
   })
 
   it('不倒退：COMPLETED 的訂單收到 IN_TRANSIT 仍是 COMPLETED，也不重寄信', async () => {
