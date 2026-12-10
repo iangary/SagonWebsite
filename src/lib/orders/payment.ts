@@ -130,41 +130,19 @@ interface SuccessfulPayment {
  * 回拋（ReturnURL）與主動對帳（QueryTradeInfo）都走這一支，兩條路的規則
  * 必須一模一樣，否則會出現「排程補的單沒扣庫存」這種只在特定路徑發生的 bug。
  *
- * 三種收到錢的情境：
+ * 四種收到錢的情境：
  *   1. 訂單還在待付款 → 正常入帳，其他還沒繳的代碼一併作廢
- *   2. 訂單已取消     → 逾期入帳，錢收了但不會出貨 → 開退款單
- *   3. 訂單已付款     → 重複付款（多半是改了付款方式後又去繳舊代碼）→ 開退款單
+ *   2. 訂單已被人工推進（例如後台先手動改成「備貨中」）但一筆錢都還沒收過
+ *      → 這筆就是它的第一筆款項，照常入帳，只是不把訂單狀態往回拉成「已付款」
+ *   3. 訂單已取消     → 逾期入帳，錢收了但不會出貨 → 開退款單
+ *   4. 訂單已付款     → 重複付款（多半是改了付款方式後又去繳舊代碼）→ 開退款單
  */
-async function applySuccessfulPayment(input: SuccessfulPayment): Promise<void> {
-  if (input.alreadyPaid) return // 綠界會重送，冪等處理
+async function applySuccessfulPayment(
+  input: SuccessfulPayment,
+): Promise<'applied' | 'refund' | 'noop'> {
+  if (input.alreadyPaid) return 'noop' // 綠界會重送，冪等處理
 
-  // 情境 2 / 3：錢進來了但這張訂單不會（或已經）出貨，必須留下需要退款的紀錄，
-  // 不能無聲吞掉。最常見的是消費者改用其他付款方式後又拿舊的超商代碼去繳費 ——
-  // 綠界沒有作廢超商代碼的 API，舊代碼在期限內一直有效。
-  if (input.orderStatus !== 'PENDING_PAYMENT') {
-    const duplicated = input.orderStatus !== 'CANCELLED'
-    const reason = duplicated
-      ? '重複付款：訂單已付款或已出貨，這筆是另一組代碼／帳號進來的款項，需人工退款'
-      : '逾期入帳：訂單已取消但仍收到付款，需人工退款'
-
-    await db.payment.update({
-      where: { id: input.paymentId },
-      data: {
-        status: 'PAID',
-        tradeNo: input.tradeNo,
-        paymentType: input.paymentType,
-        paidAt: input.paidAt,
-        failReason: reason,
-        rawCallback: input.raw,
-        syncedAt: new Date(),
-      },
-    })
-
-    await openSystemRefundRequest(input.orderId, input.paymentId, reason)
-    return
-  }
-
-  const lostTo = await db.$transaction(async (tx) => {
+  const outcome = await db.$transaction(async (tx) => {
     // 先鎖再讀：消費者取消、逾期排程、另一個付款通知都可能同時進來，
     // 鎖到之後讀到的才是最新狀態（見 lockOrderPayments）
     await lockOrderPayments(tx, input.orderId)
@@ -172,13 +150,24 @@ async function applySuccessfulPayment(input: SuccessfulPayment): Promise<void> {
       where: { id: input.orderId },
       select: { status: true },
     })
-    if (fresh?.status !== 'PENDING_PAYMENT') {
-      // 綠界同一筆通知會重送：兩份同時進來時，後到的這份看到的「已付款」就是自己
-      const self = await tx.payment.findUnique({
-        where: { id: input.paymentId },
-        select: { status: true },
-      })
-      return { orderStatus: fresh?.status ?? null, alreadyPaid: self?.status === 'PAID' }
+    // 綠界同一筆通知會重送：兩份同時進來時，後到的這份看到的「已付款」就是自己
+    const self = await tx.payment.findUnique({
+      where: { id: input.paymentId },
+      select: { status: true, supersededAt: true },
+    })
+    if (!fresh || !self || self.status === 'PAID') return { kind: 'noop' } as const
+
+    const advancedUnpaid =
+      fresh.status !== 'PENDING_PAYMENT' &&
+      (await isAdvancedWithoutPayment(tx, {
+        orderId: input.orderId,
+        paymentId: input.paymentId,
+        orderStatus: fresh.status,
+        superseded: Boolean(self.supersededAt),
+      }))
+
+    if (fresh.status !== 'PENDING_PAYMENT' && !advancedUnpaid) {
+      return { kind: 'unpayable', orderStatus: fresh.status } as const
     }
 
     await tx.payment.update({
@@ -208,29 +197,85 @@ async function applySuccessfulPayment(input: SuccessfulPayment): Promise<void> {
 
     await tx.order.update({
       where: { id: input.orderId },
-      data: { status: 'PAID', paidAt: new Date() },
+      // 情境 2 的訂單已經在備貨／出貨了，不能把它拉回「已付款」
+      data: advancedUnpaid ? { paidAt: new Date() } : { status: 'PAID', paidAt: new Date() },
     })
 
-    // 預扣轉實扣
+    // 預扣轉實扣（情境 2 多半還沒轉過：手動改狀態不會動庫存）
     await commitOrderReservations(tx, input.orderId)
-    return null
+    return { kind: 'applied', orderStatus: fresh.status } as const
   })
 
-  // 等鎖的時候訂單被取消了（或另一個通知先入帳）：錢還是收到了，
-  // 改走上面「訂單已不在待付款」那條路開退款單，不能無聲吞掉
-  if (lostTo) {
-    if (lostTo.orderStatus && !lostTo.alreadyPaid) {
-      await applySuccessfulPayment({ ...input, orderStatus: lostTo.orderStatus })
-    }
-    return
+  if (outcome.kind === 'noop') return 'noop'
+
+  // 情境 3 / 4：錢進來了但這張訂單不會（或已經）出貨，必須留下需要退款的紀錄，
+  // 不能無聲吞掉。最常見的是消費者改用其他付款方式後又拿舊的超商代碼去繳費 ——
+  // 綠界沒有作廢超商代碼的 API，舊代碼在期限內一直有效。
+  if (outcome.kind === 'unpayable') {
+    const reason =
+      outcome.orderStatus === 'CANCELLED'
+        ? '逾期入帳：訂單已取消但仍收到付款，需人工退款'
+        : '重複付款：訂單已付款或已出貨，這筆是另一組代碼／帳號進來的款項，需人工退款'
+
+    await db.payment.update({
+      where: { id: input.paymentId },
+      data: {
+        status: 'PAID',
+        tradeNo: input.tradeNo,
+        paymentType: input.paymentType,
+        paidAt: input.paidAt,
+        failReason: reason,
+        rawCallback: input.raw,
+        syncedAt: new Date(),
+      },
+    })
+
+    await openSystemRefundRequest(input.orderId, input.paymentId, reason)
+    return 'refund'
   }
 
+  // 已出貨／已完成的單（情境 2）貨已經不在店裡了：
+  //   - 不能再派建物流單 —— 在系統外寄出、沒有託運單號的單會被多開一張真實託運單
+  //   - 不寄「已收到付款，正在為您備貨」的信 —— 對已經收到貨的客人是錯的訊息
+  const stillPreparing = ['PENDING_PAYMENT', 'PAID', 'PROCESSING'].includes(outcome.orderStatus)
+
   // 後續動作全部非同步，不讓綠界等
-  await enqueue('create-shipment', { orderId: input.orderId })
+  if (stillPreparing) {
+    await enqueue('create-shipment', { orderId: input.orderId })
+  }
+  // 收據已開過會自動跳過（見 issueReceiptForOrder），不必另外判斷
   if (env.ECPAY_RECEIPT_AUTO_ISSUE) {
     await enqueue('issue-receipt', { orderId: input.orderId })
   }
-  await enqueue('send-email', { template: 'order-confirmed', orderId: input.orderId })
+  if (stillPreparing) {
+    await enqueue('send-email', { template: 'order-confirmed', orderId: input.orderId })
+  }
+  return 'applied'
+}
+
+/**
+ * 訂單已經離開待付款，但其實一筆錢都還沒收過 —— 通常是後台先用「手動變更狀態」
+ * 改成了備貨中，才回頭按「標記匯款已入帳」。這時進來的錢是它的第一筆款項，
+ * 不是重複付款，不該開退款單。
+ *
+ * 只認「這筆就是訂單目前生效的付款」：被作廢的舊代碼被繳費一律照舊當重複付款，
+ * 貨到付款的訂單（生效的那筆是 COD）本來就是沒收錢就進備貨，也不算。
+ */
+async function isAdvancedWithoutPayment(
+  tx: Prisma.TransactionClient,
+  input: { orderId: string; paymentId: string; orderStatus: string; superseded: boolean },
+): Promise<boolean> {
+  if (!['PAID', 'PROCESSING', 'SHIPPED', 'COMPLETED'].includes(input.orderStatus)) return false
+  if (input.superseded) return false
+
+  const others = await tx.payment.count({
+    where: {
+      orderId: input.orderId,
+      id: { not: input.paymentId },
+      OR: [{ status: 'PAID' }, { provider: 'COD', supersededAt: null }],
+    },
+  })
+  return others === 0
 }
 
 /**
@@ -244,13 +289,17 @@ async function applySuccessfulPayment(input: SuccessfulPayment): Promise<void> {
  * 只在特定路徑發生的 bug。連「錢進來得太晚」也一併沿用：訂單已被逾期排程
  * 取消時它會自動開一張退款單，而不是把已取消的訂單偷偷復活。
  *
- * @returns false = 這張訂單沒有等待匯款的紀錄（已收過款、或不是匯款訂單）
+ * 任何訂單狀態都可以登錄 —— 錢進來了就一定要留紀錄。差別只在之後：
+ * 訂單還要出貨的照常入帳；已取消／已退款的會另外開一張退款單。
+ *
+ * @returns 'applied' = 正常入帳；'refund' = 入帳並開了退款單；
+ *          false = 這張訂單沒有等待匯款的紀錄（已收過款、或不是匯款訂單）
  */
 export async function markBankTransferPaid(input: {
   orderId: string
   /** 對帳資訊，例如「帳號末五碼 12345、8/23 入帳」。會存進 payment 供日後查。 */
   note?: string
-}): Promise<boolean> {
+}): Promise<'applied' | 'refund' | false> {
   const payment = await db.payment.findFirst({
     where: { orderId: input.orderId, provider: 'BANK', supersededAt: null },
     orderBy: { createdAt: 'desc' },
@@ -258,7 +307,7 @@ export async function markBankTransferPaid(input: {
   })
   if (!payment || payment.status === 'PAID') return false
 
-  await applySuccessfulPayment({
+  const result = await applySuccessfulPayment({
     paymentId: payment.id,
     orderId: input.orderId,
     orderStatus: payment.order.status,
@@ -270,7 +319,8 @@ export async function markBankTransferPaid(input: {
     paidAt: new Date(),
     raw: { source: 'admin-manual', note: input.note ?? '' },
   })
-  return true
+  // noop = 等鎖期間另一個人剛好先按了入帳
+  return result === 'noop' ? false : result
 }
 
 /**
