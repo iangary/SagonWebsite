@@ -2,6 +2,7 @@ import 'server-only'
 import type { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { availableStock } from '@/lib/cart'
+import { acceptsPreorder, maxLineQty } from '@/lib/catalog/stock'
 import { localizedName, pickLocalized } from '@/lib/i18n/localized'
 import { bundleOriginalRange, matchBundles, type BundleMatchResult, type BundleRule } from './match'
 
@@ -147,6 +148,7 @@ const STOREFRONT_SELECT = {
               stock: true,
               reservedStock: true,
               preorderEnabled: true,
+              preorderQuota: true,
             },
           },
         },
@@ -164,7 +166,10 @@ export interface StorefrontBundleVariant {
   name: string
   price: number
   available: number
+  /** 現貨不夠時還接預購（有開預購且名額沒用完） */
   preorder: boolean
+  /** 這個規格一行最多能放幾件（現貨或預購名額取大） */
+  maxQty: number
 }
 
 export interface StorefrontBundleItem {
@@ -206,7 +211,8 @@ function toStorefront(locale: string, row: StorefrontRow): StorefrontBundle | nu
         name: v.name,
         price: v.price,
         available: availableStock(v),
-        preorder: v.preorderEnabled,
+        preorder: acceptsPreorder(v),
+        maxQty: maxLineQty(v),
       }))
     return {
       id: item.id,
@@ -242,7 +248,7 @@ function toStorefront(locale: string, row: StorefrontRow): StorefrontBundle | nu
     saving: Math.max(0, range.min - row.price),
     items,
     purchasable: items.every((item) =>
-      item.variants.some((v) => v.preorder || v.available >= item.qty),
+      item.variants.some((v) => v.maxQty >= item.qty),
     ),
   }
 }

@@ -15,7 +15,9 @@ export const PRODUCT_CARD_SELECT = {
   compareAtPrice: true,
   brand: { select: { name: true, slug: true } },
   images: { select: { url: true, alt: true, width: true, height: true }, orderBy: { sortOrder: 'asc' }, take: 2 },
-  variants: { select: { stock: true, reservedStock: true, isActive: true, preorderEnabled: true } },
+  variants: {
+    select: { stock: true, reservedStock: true, isActive: true, preorderEnabled: true, preorderQuota: true },
+  },
 } satisfies Prisma.ProductSelect
 
 export type ProductCardData = Prisma.ProductGetPayload<{ select: typeof PRODUCT_CARD_SELECT }>

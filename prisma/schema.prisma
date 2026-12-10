@@ -348,6 +348,10 @@ model ProductVariant {
   /// 開放預購：可售數量不足時仍可下單，那一行訂單記為預購（不佔庫存，到貨後出貨）。
   /// 以規格為單位 —— 同一件商品常是「白色現貨、米色預購」。
   preorderEnabled Boolean @default(false)
+  /// 還能接幾件預購（所有客人合計）。null 表示不限。
+  /// 預購行下單時扣、未付款取消時還；用完就跟沒開預購一樣，現貨賣完即售完。
+  /// 下一批要再接單，後台把名額重新填上即可。
+  preorderQuota   Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

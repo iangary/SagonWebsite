@@ -33,7 +33,14 @@ export async function loadCandidates(): Promise<Candidate[]> {
       ...PRODUCT_CARD_SELECT,
       fits: { select: FIT_SELECT },
       variants: {
-        select: { name: true, stock: true, reservedStock: true, isActive: true, preorderEnabled: true },
+        select: {
+          name: true,
+          stock: true,
+          reservedStock: true,
+          isActive: true,
+          preorderEnabled: true,
+          preorderQuota: true,
+        },
         orderBy: { sortOrder: 'asc' },
       },
     },
@@ -44,12 +51,15 @@ export async function loadCandidates(): Promise<Candidate[]> {
     .map(({ fits, variants, ...card }) => ({
       card: {
         ...card,
-        variants: variants.map(({ stock, reservedStock, isActive, preorderEnabled }) => ({
-          stock,
-          reservedStock,
-          isActive,
-          preorderEnabled,
-        })),
+        variants: variants.map(
+          ({ stock, reservedStock, isActive, preorderEnabled, preorderQuota }) => ({
+            stock,
+            reservedStock,
+            isActive,
+            preorderEnabled,
+            preorderQuota,
+          }),
+        ),
       },
       fits,
       inStockVariants: variants

@@ -1,12 +1,12 @@
 import 'server-only'
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
-import { releaseOrderReservations } from './stock'
+import { releaseOrderPreorderQuota, releaseOrderReservations } from './stock'
 
 type Tx = Prisma.TransactionClient
 
 /**
- * 取消一張「還沒付款」的訂單：狀態改成已取消、還庫存、作廢還沒繳的代碼、還折扣碼。
+ * 取消一張「還沒付款」的訂單：狀態改成已取消、還庫存與預購名額、作廢還沒繳的代碼、還折扣碼。
  *
  * 消費者自己取消、後台人工取消、逾期排程三條路都走這一支，規則才不會分岔。
  *
@@ -30,6 +30,8 @@ export async function cancelUnpaidOrder(
   if (claimed.count !== 1) return null
 
   const itemsReleased = await releaseOrderReservations(tx, orderId)
+  // 預購行不佔庫存，佔的是預購名額，也要還
+  await releaseOrderPreorderQuota(tx, orderId)
 
   await tx.payment.updateMany({
     where: { orderId, status: { in: ['PENDING', 'AWAITING_TRANSFER'] } },

@@ -7,6 +7,7 @@ vi.mock('next/cache', async () => (await import('./mocks')).nextCacheMockModule(
 
 import { db } from '@/lib/db'
 import { createOrderFromCart, type CreateOrderInput, type CreateOrderResult } from '@/lib/orders/create'
+import { cancelUnpaidOrderNow } from '@/lib/orders/cancel'
 import {
   DEFAULT_PAYMENT_SETTINGS,
   DEFAULT_SHIPPING_SETTINGS,
@@ -548,5 +549,53 @@ describe('createOrderFromCart — 預購以規格為單位', () => {
     await seedMemberCart([{ variantId: white.id, qty: 1 }])
     const blocked = assertFail(await createOrderFromCart(baseInput()))
     expect(blocked.error).toContain('庫存不足')
+  })
+
+  it('預購名額是所有客人合計：每筆預購扣名額，不夠就擋下，未付款取消會還回來', async () => {
+    const { variants } = await createTestProduct({ stock: 0 })
+    const [variant] = variants
+    await db.productVariant.update({
+      where: { id: variant.id },
+      data: { preorderEnabled: true, preorderQuota: 3 },
+    })
+
+    // 第一位客人預購 2 件，名額剩 1
+    await seedMemberCart([{ variantId: variant.id, qty: 2 }])
+    const first = assertOk(await createOrderFromCart(baseInput()))
+    expect((await freshVariant(variant.id)).preorderQuota).toBe(1)
+
+    // 第二位客人要 2 件：名額不夠，整筆擋下、名額不動
+    await seedMemberCart([{ variantId: variant.id, qty: 2 }])
+    expect(assertFail(await createOrderFromCart(baseInput())).error).toContain('庫存不足')
+    expect((await freshVariant(variant.id)).preorderQuota).toBe(1)
+
+    // 第一筆沒付款就取消：2 個名額還回來
+    expect(await cancelUnpaidOrderNow(first.orderId)).not.toBeNull()
+    expect((await freshVariant(variant.id)).preorderQuota).toBe(3)
+  })
+
+  it('名額 null 表示不限，不會被扣成數字', async () => {
+    const { variants } = await createTestProduct({ stock: 0 })
+    const [variant] = variants
+    await db.productVariant.update({ where: { id: variant.id }, data: { preorderEnabled: true } })
+
+    await seedMemberCart([{ variantId: variant.id, qty: 5 }])
+    assertOk(await createOrderFromCart(baseInput()))
+    expect((await freshVariant(variant.id)).preorderQuota).toBeNull()
+  })
+
+  it('有現貨的行不扣預購名額', async () => {
+    const { variants } = await createTestProduct({ stock: 5 })
+    const [variant] = variants
+    await db.productVariant.update({
+      where: { id: variant.id },
+      data: { preorderEnabled: true, preorderQuota: 1 },
+    })
+
+    await seedMemberCart([{ variantId: variant.id, qty: 3 }])
+    assertOk(await createOrderFromCart(baseInput()))
+    const after = await freshVariant(variant.id)
+    expect(after.reservedStock).toBe(3)
+    expect(after.preorderQuota).toBe(1)
   })
 })

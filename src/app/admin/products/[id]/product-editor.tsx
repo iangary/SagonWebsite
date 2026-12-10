@@ -29,6 +29,8 @@ type Variant = {
   reservedStock: number
   isActive: boolean
   preorderEnabled: boolean
+  /** 剩餘預購名額（所有客人合計），null = 不限 */
+  preorderQuota: number | null
   /** 這個規格已付款、還沒出貨的預購件數 */
   pendingPreorderQty: number
 }
@@ -334,6 +336,10 @@ function VariantSection({
         勾選「預購」的規格，現貨賣完後仍可下單，前台標示「預購」與「約 10–20 個工作天出貨」。
         預購的品項不扣庫存；貨到後請先出預購訂單，再補上架數量。
       </p>
+      <p className="mt-1 text-xs text-taupe-500">
+        「名額」是所有客人合計還能預購幾件：每筆預購訂單成立就扣，未付款取消會還回來，
+        扣到 0 就和沒開預購一樣顯示售完。留白表示不限。下一批要再接單，把名額重新填上即可。
+      </p>
     </section>
   )
 }
@@ -381,10 +387,23 @@ function AddVariantForm({
         </Field>
       </div>
 
-      <label className="mt-3 flex items-center gap-2 text-sm text-ink-900">
-        <input type="checkbox" name="preorderEnabled" className="size-5 accent-[#2b2724] sm:size-3.5" />
-        開放預購（現貨賣完後仍可下單）
-      </label>
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <label className="flex items-center gap-2 text-sm text-ink-900">
+          <input type="checkbox" name="preorderEnabled" className="size-5 accent-[#2b2724] sm:size-3.5" />
+          開放預購（現貨賣完後仍可下單）
+        </label>
+        <label className="flex items-center gap-2 text-sm text-ink-900">
+          預購名額
+          <input
+            name="preorderQuota"
+            type="number"
+            min={0}
+            placeholder="不限"
+            className="w-24 border border-cream-300 px-2 py-1 text-sm tabular-nums focus:border-taupe-500 focus:outline-none"
+          />
+        </label>
+        {errors.preorderQuota && <span className="text-xs text-sale">{errors.preorderQuota}</span>}
+      </div>
 
       <div className="mt-4 flex gap-2">
         <Button type="submit" size="sm" disabled={pending}>
@@ -406,13 +425,18 @@ function VariantRow({ variant, canDelete }: { variant: Variant; canDelete: boole
   const [stock, setStock] = React.useState(variant.stock)
   const [isActive, setIsActive] = React.useState(variant.isActive)
   const [preorder, setPreorder] = React.useState(variant.preorderEnabled)
+  // 輸入框的原始字串：空白 = 不限
+  const [quota, setQuota] = React.useState(variant.preorderQuota?.toString() ?? '')
   const [pending, setPending] = React.useState(false)
 
+  const quotaValue = quota.trim() === '' ? null : Number(quota)
+  const quotaDirty = quotaValue !== variant.preorderQuota
   const dirty =
     price !== variant.price ||
     stock !== variant.stock ||
     isActive !== variant.isActive ||
-    preorder !== variant.preorderEnabled
+    preorder !== variant.preorderEnabled ||
+    quotaDirty
 
   async function save() {
     setPending(true)
@@ -422,6 +446,8 @@ function VariantRow({ variant, canDelete }: { variant: Variant; canDelete: boole
       stock,
       isActive,
       preorderEnabled: preorder,
+      // 沒改就不送：下單會即時扣名額，送回畫面上的舊值會把扣掉的又加回來
+      ...(quotaDirty && { preorderQuota: quotaValue }),
     })
     setPending(false)
 
@@ -482,6 +508,20 @@ function VariantRow({ variant, canDelete }: { variant: Variant; canDelete: boole
           aria-label="這個規格開放預購"
           className="size-5 accent-[#2b2724] sm:size-3.5"
         />
+        {preorder && (
+          <label className="mt-1 flex items-center gap-1 whitespace-nowrap text-xs text-taupe-600">
+            名額
+            <input
+              type="number"
+              min={0}
+              value={quota}
+              placeholder="不限"
+              onChange={(e) => setQuota(e.target.value)}
+              aria-label="剩餘預購名額，留白不限"
+              className="w-16 border border-cream-300 px-1.5 py-0.5 text-xs tabular-nums focus:border-taupe-500 focus:outline-none"
+            />
+          </label>
+        )}
         {variant.pendingPreorderQty > 0 && (
           <div className="mt-1 whitespace-nowrap text-xs text-sale">
             待出貨 {variant.pendingPreorderQty} 件

@@ -176,6 +176,11 @@ const variantSchema = z.object({
   isActive: z.boolean(),
   /** 沒帶就維持原本的設定 */
   preorderEnabled: z.boolean().optional(),
+  /**
+   * 剩餘預購名額，null = 不限。沒帶（undefined）就不動 ——
+   * 下單會即時扣這個數字，畫面上的舊值整筆寫回去會把剛被扣掉的名額又加回來。
+   */
+  preorderQuota: z.number().int().min(0).max(999_999).nullable().optional(),
 })
 
 export async function updateVariant(input: {
@@ -184,6 +189,7 @@ export async function updateVariant(input: {
   stock: number
   isActive: boolean
   preorderEnabled?: boolean
+  preorderQuota?: number | null
 }): Promise<{ ok: boolean; error?: string }> {
   const admin = await requireAdmin()
 
@@ -198,6 +204,7 @@ export async function updateVariant(input: {
         stock: true,
         isActive: true,
         preorderEnabled: true,
+        preorderQuota: true,
         productId: true,
         reservedStock: true,
       },
@@ -218,6 +225,9 @@ export async function updateVariant(input: {
         stock: parsed.data.stock,
         isActive: parsed.data.isActive,
         preorderEnabled: parsed.data.preorderEnabled ?? before.preorderEnabled,
+        ...(parsed.data.preorderQuota !== undefined && {
+          preorderQuota: parsed.data.preorderQuota,
+        }),
       },
     })
 
@@ -441,6 +451,13 @@ const addVariantSchema = z.object({
     .literal('on')
     .optional()
     .transform((v) => v === 'on'),
+  // 空白 = 不限
+  preorderQuota: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v ? Number(v) : null))
+    .pipe(z.number().int('名額要是整數').min(0, '名額不能小於 0').max(999_999).nullable()),
 })
 
 export async function addVariant(
@@ -480,6 +497,7 @@ export async function addVariant(
         price: data.price,
         stock: data.stock,
         preorderEnabled: data.preorderEnabled,
+        preorderQuota: data.preorderQuota,
         sortOrder: count,
       },
     })

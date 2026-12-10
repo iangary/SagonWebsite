@@ -25,6 +25,41 @@ export async function reserveStock(tx: Tx, variantId: string, qty: number): Prom
 }
 
 /**
+ * 佔用預購名額。與 reserveStock 同一招：條件式 UPDATE 一次完成檢查與扣減，
+ * 兩個人同時搶最後幾個名額不會雙雙通過。名額是 null（不限）時一律成功、不動數字。
+ */
+export async function claimPreorderQuota(tx: Tx, variantId: string, qty: number): Promise<boolean> {
+  const affected = await tx.$executeRaw`
+    UPDATE product_variants
+       SET "preorderQuota" = "preorderQuota" - ${qty}
+     WHERE id = ${variantId}
+       AND "isActive" = true
+       AND "preorderEnabled" = true
+       AND ("preorderQuota" IS NULL OR "preorderQuota" >= ${qty})
+  `
+  return affected === 1
+}
+
+/**
+ * 把一張訂單的預購行佔掉的名額還回去。未付款取消時呼叫。
+ * 名額已被後台改成不限（null）的就不必還；null - n 仍是 null，所以照樣跑也無害。
+ */
+export async function releaseOrderPreorderQuota(tx: Tx, orderId: string): Promise<void> {
+  const lines = await tx.orderItem.findMany({
+    where: { orderId, isPreorder: true, variantId: { not: null } },
+    select: { variantId: true, qty: true },
+  })
+  for (const line of lines) {
+    await tx.$executeRaw`
+      UPDATE product_variants
+         SET "preorderQuota" = "preorderQuota" + ${line.qty}
+       WHERE id = ${line.variantId}
+         AND "preorderQuota" IS NOT NULL
+    `
+  }
+}
+
+/**
  * 付款成功：把預扣轉成實際扣減。
  * stock 減掉、reservedStock 也減掉，淨效果是可售數量不變（本來就已經被佔住了）。
  */

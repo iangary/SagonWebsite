@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { db } from '@/lib/db'
 import { auth } from '@/lib/auth'
 import { getCart, availableStock, isPreorderLine } from '@/lib/cart'
+import { maxLineQty } from '@/lib/catalog/stock'
 import { availableShippingMethods, getShippingSettings, shippingFeesOf } from '@/lib/shop-settings'
 import { localizedName } from '@/lib/i18n/localized'
 import { calculatePricing } from '@/lib/orders/pricing'
@@ -76,7 +77,7 @@ export default async function CartPage({ params }: { params: Promise<{ locale: s
     variantId: item.variantId,
     variantName: item.variant.name,
     available: availableStock(item.variant),
-    preorderEnabled: item.variant.preorderEnabled,
+    maxQty: maxLineQty(item.variant),
     isPreorder: isPreorderLine(item.variant, item.qty),
     unitPrice: item.variant.price,
     productName: localizedName(locale, item.variant.product),
