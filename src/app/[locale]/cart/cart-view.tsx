@@ -21,8 +21,8 @@ type CartItemView = {
   variantId: string
   variantName: string
   available: number
-  /** 商品開放預購：數量可以超過現貨 */
-  preorderEnabled: boolean
+  /** 這一行最多能放幾件：現貨與剩餘預購名額取大 */
+  maxQty: number
   /** 以目前數量會以預購成立 */
   isPreorder: boolean
   unitPrice: number
@@ -147,17 +147,18 @@ export function CartView({
                     {item.productName}
                   </Link>
                   <p className="mt-1 text-xs text-taupe-500">{item.variantName}</p>
-                  {item.isPreorder ? (
-                    <p className="mt-1 text-xs text-taupe-600">
-                      <span className="mr-1.5 border border-taupe-400 px-1.5 py-px text-[10px] tracking-[0.1em] text-ink-700">
-                        {t('preorderTag')}
-                      </span>
-                      {t('preorderNote')}
+                  {/* 加入後現貨或預購名額被別人買走：數量超過上限，結帳會被擋 */}
+                  {item.qty > item.maxQty ? (
+                    <p className="mt-1 text-xs text-sale">
+                      {t('lowStockWarning', { count: item.maxQty })}
                     </p>
                   ) : (
-                    item.available < item.qty && (
-                      <p className="mt-1 text-xs text-sale">
-                        {t('lowStockWarning', { count: item.available })}
+                    item.isPreorder && (
+                      <p className="mt-1 text-xs text-taupe-600">
+                        <span className="mr-1.5 border border-taupe-400 px-1.5 py-px text-[10px] tracking-[0.1em] text-ink-700">
+                          {t('preorderTag')}
+                        </span>
+                        {t('preorderNote')}
                       </p>
                     )
                   )}
@@ -178,7 +179,7 @@ export function CartView({
                       onClick={() => changeQty(item.id, item.qty + 1)}
                       disabled={
                         pending === item.id ||
-                        item.qty >= (item.preorderEnabled ? 99 : item.available)
+                        item.qty >= item.maxQty
                       }
                       aria-label={t('increaseQty')}
                       className="flex size-9 items-center justify-center text-ink-700 hover:bg-cream-100 disabled:text-taupe-300"

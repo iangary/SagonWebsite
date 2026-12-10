@@ -2,6 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 
 import type { SsoProviderId } from '@/lib/auth/sso'
+import { parseApiKeys } from '@/lib/product-api/keys'
 
 /**
  * 伺服器端環境變數。啟動時就驗證，避免跑到結帳那一刻才發現綠界的 HashIV 沒設。
@@ -167,6 +168,22 @@ export const envSchema = z.object({
    * 而 image 是在 CI 建的，理由見 components/analytics/google-analytics.tsx。
    */
   GA_MEASUREMENT_ID: z.string().optional().default(''),
+  /**
+   * 商品 API（/api/v1/*）的金鑰，給其他 AI 上架商品、改庫存用。
+   * 逗號分隔的 `名稱:金鑰`，例如 `claude:<64 hex>,gpt:<64 hex>`；名稱會記進稽核紀錄。
+   * 留空 = API 整個關閉（一律 401）。說明見 docs/product-api.md。
+   */
+  PRODUCT_API_KEYS: z
+    .string()
+    .optional()
+    .default('')
+    .superRefine((raw, ctx) => {
+      try {
+        parseApiKeys(raw)
+      } catch (error) {
+        ctx.addIssue({ code: 'custom', message: (error as Error).message })
+      }
+    }),
   // 運費、免運門檻、信用卡保留時間在後台「設定」改（lib/shop-settings.ts），不在這裡
 })
 

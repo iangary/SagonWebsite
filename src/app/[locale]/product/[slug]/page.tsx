@@ -13,6 +13,7 @@ import { getProductBySlug, getProductReviewStats, getRelatedProducts } from '@/l
 import { normalizeDescriptionHtml } from '@/lib/catalog/description'
 import { localizedName } from '@/lib/i18n/localized'
 import { availableStock } from '@/lib/cart'
+import { acceptsPreorder, maxLineQty } from '@/lib/catalog/stock'
 import { ProductGallery } from '@/components/product/product-gallery'
 import { AddToCart } from '@/components/product/add-to-cart'
 import { ProductGrid } from '@/components/product/product-card'
@@ -92,7 +93,8 @@ export default async function ProductPage({
     price: v.price,
     compareAtPrice: v.compareAtPrice,
     available: availableStock(v),
-    preorder: v.preorderEnabled,
+    preorder: acceptsPreorder(v),
+    maxQty: maxLineQty(v),
   }))
 
   // 來源站帶進來的 HTML 有 4457 個 inline style 會壓過所有 CSS，先正規化掉
@@ -128,7 +130,7 @@ export default async function ProductPage({
           sku: v.sku,
           price: v.price,
           available: availableStock(v),
-          preorder: v.preorderEnabled,
+          preorder: acceptsPreorder(v),
         })),
       },
       name,

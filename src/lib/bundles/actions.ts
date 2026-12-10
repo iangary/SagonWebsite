@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { getTranslations } from 'next-intl/server'
 import { z } from 'zod'
 import { db } from '@/lib/db'
+import { acceptsPreorder, maxLineQty } from '@/lib/catalog/stock'
 import { getOrCreateCart, availableStock } from '@/lib/cart'
 import type { CartActionResult } from '@/lib/cart/actions'
 
@@ -86,6 +87,7 @@ export async function addBundleToCart(
       stock: true,
       reservedStock: true,
       preorderEnabled: true,
+      preorderQuota: true,
     },
   })
   const byId = new Map(variants.map((v) => [v.id, v]))
@@ -102,12 +104,11 @@ export async function addBundleToCart(
     }
     const desired = (inCart.get(variantId) ?? 0) + qty
     if (desired > 99) return { ok: false, error: t('invalidQty') }
-    if (!variant.preorderEnabled) {
-      const available = availableStock(variant)
-      if (available <= 0) return { ok: false, error: t('variantSoldOut') }
-      if (desired > available)
-        return { ok: false, error: t('notEnoughStock', { count: available }) }
+    if (availableStock(variant) <= 0 && !acceptsPreorder(variant)) {
+      return { ok: false, error: t('variantSoldOut') }
     }
+    const max = maxLineQty(variant)
+    if (desired > max) return { ok: false, error: t('notEnoughStock', { count: max }) }
     writes.push({ variantId, desired, add: qty })
   }
 

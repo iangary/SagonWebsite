@@ -14,7 +14,7 @@ import { formatTWD } from '@/lib/utils'
 import type { StorefrontBundle, StorefrontBundleVariant } from '@/lib/bundles'
 
 function canBuy(variant: StorefrontBundleVariant, qty = 1): boolean {
-  return variant.preorder || variant.available >= qty
+  return variant.maxQty >= qty
 }
 
 /**

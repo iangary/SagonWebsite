@@ -16,15 +16,17 @@ export type VariantOption = {
   price: number
   compareAtPrice: number | null
   available: number
-  /** 商品開放預購：現貨不夠時仍可加入購物車，那一行以預購成立 */
+  /** 還接預購（有開預購且名額沒用完）：現貨不夠時仍可加入購物車，那一行以預購成立 */
   preorder: boolean
+  /** 一行最多能買幾件：現貨與剩餘預購名額取大（見 lib/catalog/stock 的 maxLineQty） */
+  maxQty: number
 }
 
 const LOW_STOCK_THRESHOLD = 5
 
-/** 有現貨，或開放預購 */
+/** 有現貨，或還接預購 */
 function canBuy(variant: VariantOption): boolean {
-  return variant.available > 0 || variant.preorder
+  return variant.maxQty > 0
 }
 
 export function AddToCart({ variants }: { variants: VariantOption[] }) {
@@ -41,17 +43,17 @@ export function AddToCart({ variants }: { variants: VariantOption[] }) {
   const [pending, setPending] = React.useState(false)
 
   const selected = variants.find((v) => v.id === variantId) ?? null
-  const maxQty = selected ? (selected.preorder ? 99 : Math.min(selected.available, 99)) : 99
+  const maxQty = selected ? selected.maxQty : 99
   const allSoldOut = variants.every((v) => !canBuy(v))
   // 以目前數量會不會變成預購（現貨不夠）。整行一起算，與 lib/cart 的 isPreorderLine 一致
   const willPreorder = selected
     ? selected.preorder && qty > selected.available
     : variants.length > 0 && variants.every((v) => v.available <= 0 && v.preorder)
 
-  // 換規格時把數量收回可買範圍內（預購商品不受現貨限制）
+  // 換規格時把數量收回可買範圍內（預購受剩餘名額限制）
   React.useEffect(() => {
-    if (selected && !selected.preorder && qty > selected.available) {
-      setQty(Math.max(1, selected.available))
+    if (selected && qty > selected.maxQty) {
+      setQty(Math.max(1, selected.maxQty))
     }
   }, [selected, qty])
 

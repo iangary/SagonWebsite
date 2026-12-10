@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { getTranslations } from 'next-intl/server'
 import { z } from 'zod'
 import { db } from '@/lib/db'
+import { acceptsPreorder, maxLineQty } from '@/lib/catalog/stock'
 import { getOrCreateCart, availableStock } from './index'
 
 export type CartActionResult = { ok: true; count: number } | { ok: false; error: string }
@@ -48,13 +49,10 @@ export async function addToCart(variantId: string, qty = 1): Promise<CartActionR
   const available = availableStock(variant)
 
   if (desired > 99) return { ok: false, error: t('invalidQty') }
-  // 開放預購的規格現貨不夠也能加，下單時那一行會記為預購
-  if (!variant.preorderEnabled) {
-    if (available <= 0) return { ok: false, error: t('variantSoldOut') }
-    if (desired > available) {
-      return { ok: false, error: t('notEnoughStock', { count: available }) }
-    }
-  }
+  // 開放預購的規格現貨不夠也能加（下單時那一行會記為預購），但不能超過剩下的預購名額
+  if (available <= 0 && !acceptsPreorder(variant)) return { ok: false, error: t('variantSoldOut') }
+  const max = maxLineQty(variant)
+  if (desired > max) return { ok: false, error: t('notEnoughStock', { count: max }) }
 
   await db.cartItem.upsert({
     where: { cartId_variantId: { cartId: cart.id, variantId: variant.id } },
@@ -83,9 +81,10 @@ export async function updateCartItemQty(itemId: string, qty: number): Promise<Ca
     return { ok: true, count: await currentCount(cart.id) }
   }
 
-  const available = availableStock(item.variant)
-  if (qty > available && !item.variant.preorderEnabled) {
-    return { ok: false, error: t('notEnoughStock', { count: available }) }
+  // 只擋「加」：名額或現貨在加入後才變少時，客人仍要能把數量往下調
+  const max = maxLineQty(item.variant)
+  if (qty > item.qty && qty > max) {
+    return { ok: false, error: t('notEnoughStock', { count: max }) }
   }
 
   await db.cartItem.update({ where: { id: itemId }, data: { qty } })

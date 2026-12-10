@@ -104,6 +104,7 @@ export default async function AdminProductDetail({
           reservedStock: v.reservedStock,
           isActive: v.isActive,
           preorderEnabled: v.preorderEnabled,
+          preorderQuota: v.preorderQuota,
           pendingPreorderQty:
             pendingPreorder.find((row) => row.variantId === v.id)?._sum.qty ?? 0,
         }))}

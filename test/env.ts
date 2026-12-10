@@ -30,6 +30,8 @@ export const FAKE_TEST_ENV = {
   TCAT_CUSTOMER_TOKEN: 'test-token',
   // 黑貓郵碼固定六碼（規格書範例的格式），不是中華郵政郵遞區號
   TCAT_SENDER_ZIP: '12334L',
+  // 商品 API（/api/v1/*）的測試金鑰，見 test/integration/product-api.test.ts
+  PRODUCT_API_KEYS: 'test-ai:test-product-api-key-0123456789abcdef',
 } as const
 
 /**
