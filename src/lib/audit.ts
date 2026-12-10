@@ -7,7 +7,8 @@ import { db } from '@/lib/db'
  * 事後對帳或客訴時才查得出「是誰在什麼時候改了什麼」。
  */
 export async function audit(params: {
-  userId: string
+  /** 商品 API 這類不是由登入使用者發起的動作給 null，呼叫端名稱記在 after.apiClient */
+  userId: string | null
   action: string
   entity: string
   entityId?: string
