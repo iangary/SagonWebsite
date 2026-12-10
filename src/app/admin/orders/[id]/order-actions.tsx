@@ -4,6 +4,7 @@ import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import type {
   InvoiceStatus,
+  LogisticsSubType,
   OrderStatus,
   PaymentStatus,
   ReceiptStatus,
@@ -26,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
 import {
   adminCreateShipment,
+  adminRecreateShipment,
   adminIssueReceipt,
   adminVoidReceipt,
   adminRecordInvoice,
@@ -47,11 +49,25 @@ const MANUAL_STATUSES: { value: OrderStatus; label: string }[] = [
   { value: 'REFUNDED', label: '已退款' },
 ]
 
+/**
+ * 超商 C2C 寄件單的「訂單有效日」（日曆天）：建單後要在這期限內把包裹送到門市，
+ * 過了寄貨編號就失效。來源：綠界物流整合 API「附錄／出貨注意事項」。
+ */
+const CVS_DROP_OFF_DAYS: Partial<Record<LogisticsSubType, number>> = {
+  UNIMARTC2C: 5,
+  FAMIC2C: 6,
+  HILIFEC2C: 7,
+  OKMARTC2C: 7,
+}
+
 export function OrderActions({
   orderId,
   orderStatus,
   shippingMethod,
   hasShipment,
+  hasPreorder,
+  logisticsSubType,
+  canRecreateShipment,
   hasLabel,
   canRedownloadLabel,
   canRefreshTcatStatus,
@@ -66,6 +82,11 @@ export function OrderActions({
   orderStatus: OrderStatus
   shippingMethod: ShippingMethod
   hasShipment: boolean
+  /** 含預購品項：建物流單前要先確認貨都到了 */
+  hasPreorder: boolean
+  logisticsSubType: LogisticsSubType | null
+  /** 超商寄件單已建立但還沒寄出，可以作廢重建 */
+  canRecreateShipment: boolean
   /** 黑貓託運單 PDF 是否已下載存檔 */
   hasLabel: boolean
   /** PDF 沒存到、但黑貓的 24 小時下載編號還有效 */
@@ -147,7 +168,37 @@ export function OrderActions({
     void perform('bank-paid', () => adminMarkBankTransferPaid(orderId, note.trim() || undefined))
   }
 
+  const dropOffDays = logisticsSubType ? CVS_DROP_OFF_DAYS[logisticsSubType] : undefined
+
+  /**
+   * 預購單太早建物流單，超商寄件單會在貨到之前就過期（全家只有 6 天）。
+   * 付款後系統本來就不會自動建，這裡擋的是「人工太早按」。
+   */
+  function confirmPreorderArrived(): boolean {
+    if (!hasPreorder) return true
+    const deadline = isCvs
+      ? `超商寄件單建立後要在 ${dropOffDays ?? '幾'} 天內把包裹送到門市，過期寄貨編號就失效，只能重新建單。\n\n`
+      : ''
+    return window.confirm(
+      `這張訂單含預購商品，請先確認商品都已到貨。\n\n${deadline}確定商品都到齊了，要建立物流單嗎？`,
+    )
+  }
+
+  function recreateShipment() {
+    const ok = window.confirm(
+      '重新建立物流單會作廢目前的寄貨編號，改用一組新的編號向綠界建單。\n\n' +
+        '請先確認：\n' +
+        '・舊的寄貨編號已經過期，或確定不會再拿去寄件（全家沒有取消的 API，舊編號若還有效，兩組都能寄）\n' +
+        '・包裹還沒送到門市\n' +
+        (hasPreorder ? '・預購商品都已到貨\n' : '') +
+        '\n確定要重新建單嗎？',
+    )
+    if (!ok) return
+    void perform('recreate-shipment', () => adminRecreateShipment(orderId))
+  }
+
   function createShipment() {
+    if (!confirmPreorderArrived()) return
     if (manualNote) {
       const ok = window.confirm(
         `這張訂單先前建單時轉為人工處理：\n\n${manualNote}\n\n` +
@@ -201,6 +252,14 @@ export function OrderActions({
         <Truck size={14} />
         {hasShipment ? '已建立物流單' : isCvs ? '建立物流訂單' : '建立黑貓託運單'}
       </Button>
+
+      {/* 超商寄件單有交寄期限（全家 6 天），過期只能換新編號重建 */}
+      {canRecreateShipment && (
+        <Button size="sm" variant="ghost" disabled={pending !== null} onClick={recreateShipment}>
+          <RefreshCw size={14} />
+          重新建立物流單
+        </Button>
+      )}
 
       {/* 列印一段標必須 POST 到綠界並帶簽章，所以用一張隱藏表單開新視窗 */}
       {printForm && (

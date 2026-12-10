@@ -6,7 +6,7 @@ import type { OrderStatus } from '@prisma/client'
 import { db } from '@/lib/db'
 import { requireAdmin } from '@/lib/auth'
 import { audit } from '@/lib/audit'
-import { createShipmentForOrder } from '@/lib/orders/logistics'
+import { createShipmentForOrder, recreateCvsShipment } from '@/lib/orders/logistics'
 import { callTcatPickup, PICKUP_MAX_SHIPMENTS } from '@/lib/orders/tcat-pickup'
 import { redownloadTcatLabel } from '@/lib/orders/tcat-label'
 import { refreshTcatShipmentStatus } from '@/lib/orders/tcat-status'
@@ -41,6 +41,21 @@ export async function adminCreateShipment(orderId: string): Promise<AdminActionR
     revalidatePath(`/admin/orders/${orderId}`)
     // 超商走綠界、宅配走黑貓，由 providerFor 決定，這裡不必分辨
     return '已建立物流訂單'
+  })
+}
+
+/**
+ * 超商寄件單過期（沒在期限內送到門市）時，作廢舊單、換新編號重新建一張。
+ * 規則都在 recreateCvsShipment。
+ */
+export async function adminRecreateShipment(orderId: string): Promise<AdminActionResult> {
+  const admin = await requireAdmin()
+
+  return run('重新建立物流單', async () => {
+    await recreateCvsShipment(orderId, admin.email ?? admin.id)
+    await audit({ userId: admin.id, action: 'shipment.recreate', entity: 'Order', entityId: orderId })
+    revalidatePath(`/admin/orders/${orderId}`)
+    return '已作廢舊寄件單並重新建立物流單，請用新的寄貨編號寄件'
   })
 }
 
