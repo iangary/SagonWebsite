@@ -13,6 +13,21 @@ export type CouponFormState = {
   fieldErrors?: Record<string, string>
 }
 
+/** <input type="date"> 送出的格式 */
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * 後台填的日期一律當台北時間。`new Date('2026-12-20')` 會被當成 UTC 午夜，
+ * 也就是台北早上 8 點 —— 半夜開跑的活動前 8 小時用不了。
+ */
+function taipeiStartOfDay(date: string): Date {
+  return new Date(`${date}T00:00:00+08:00`)
+}
+
+function taipeiEndOfDay(date: string): Date {
+  return new Date(`${date}T23:59:59.999+08:00`)
+}
+
 const schema = z
   .object({
     code: z
@@ -31,9 +46,19 @@ const schema = z
     ),
     minSubtotal: z.coerce.number().int().min(0).max(1_000_000),
     perUserLimit: z.coerce.number().int().min(1).max(100),
-    usageLimit: z.string().optional().default(''),
-    startsAt: z.string().optional().default(''),
-    endsAt: z.string().optional().default(''),
+    // 留空代表不限；有填就必須是 1 以上的整數。
+    // 以前直接 parseInt：0 會建出一張「一建好就兌換完畢」的券，abc 變成不限次數，-5 原樣存進去。
+    usageLimit: z.preprocess(
+      (v) => (v === undefined || v === '' ? undefined : v),
+      z.coerce
+        .number({ error: '總使用上限須為數字' })
+        .int('總使用上限須為整數')
+        .min(1, '總使用上限至少 1 次，留空代表不限')
+        .max(1_000_000)
+        .optional(),
+    ),
+    startsAt: z.union([z.literal(''), z.string().regex(DATE_RE, '日期格式不正確')]).optional().default(''),
+    endsAt: z.union([z.literal(''), z.string().regex(DATE_RE, '日期格式不正確')]).optional().default(''),
   })
   .superRefine((data, ctx) => {
     if (data.type === 'PERCENT' && (data.value < 1 || data.value > 100)) {
@@ -42,7 +67,8 @@ const schema = z
     if (data.type === 'FIXED' && data.value < 1) {
       ctx.addIssue({ code: 'custom', path: ['value'], message: '折抵金額須大於 0' })
     }
-    if (data.startsAt && data.endsAt && new Date(data.startsAt) > new Date(data.endsAt)) {
+    // 兩邊都是 YYYY-MM-DD，字串比較就是日期先後
+    if (data.startsAt && data.endsAt && data.startsAt > data.endsAt) {
       ctx.addIssue({ code: 'custom', path: ['endsAt'], message: '結束日期不能早於開始日期' })
     }
   })
@@ -76,10 +102,10 @@ export async function createCoupon(
       value: data.type === 'FREE_SHIPPING' ? 0 : data.value,
       minSubtotal: data.minSubtotal,
       perUserLimit: data.perUserLimit,
-      usageLimit: data.usageLimit ? Number.parseInt(data.usageLimit, 10) : null,
-      startsAt: data.startsAt ? new Date(data.startsAt) : null,
-      // 結束日期填的是日期，補到當天結束才符合直覺
-      endsAt: data.endsAt ? new Date(`${data.endsAt}T23:59:59+08:00`) : null,
+      usageLimit: data.usageLimit ?? null,
+      // 填的是日期：開始補到當天 00:00、結束補到當天 23:59:59（台北時間）
+      startsAt: data.startsAt ? taipeiStartOfDay(data.startsAt) : null,
+      endsAt: data.endsAt ? taipeiEndOfDay(data.endsAt) : null,
     },
   })
 

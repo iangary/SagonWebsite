@@ -62,3 +62,62 @@ describe('createCoupon', () => {
     expect(await db.coupon.findUniqueOrThrow({ where: { code: 'MINUS150' } })).toMatchObject({ value: 150 })
   })
 })
+
+describe('createCoupon — 總使用上限', () => {
+  const FIXED = { ...BASE, type: 'FIXED', value: '100' }
+
+  it('留空：不限次數（存 null）', async () => {
+    const state = await createCoupon(EMPTY, formDataFrom({ ...FIXED, code: 'NOLIMIT', usageLimit: '' }))
+    expect(state).toMatchObject({ ok: true })
+    expect((await db.coupon.findUniqueOrThrow({ where: { code: 'NOLIMIT' } })).usageLimit).toBeNull()
+  })
+
+  it('正整數照存', async () => {
+    const state = await createCoupon(EMPTY, formDataFrom({ ...FIXED, code: 'LIMIT50', usageLimit: '50' }))
+    expect(state).toMatchObject({ ok: true })
+    expect((await db.coupon.findUniqueOrThrow({ where: { code: 'LIMIT50' } })).usageLimit).toBe(50)
+  })
+
+  it('0、負數、小數、非數字都擋下，不建券', async () => {
+    // 以前：0 → 一建好就「兌換完畢」；-5 原樣存；1.5 → 1；abc → 靜靜變成不限次數
+    for (const [i, usageLimit] of ['0', '-5', '1.5', 'abc'].entries()) {
+      const code = `BADLIMIT${i}`
+      const state = await createCoupon(EMPTY, formDataFrom({ ...FIXED, code, usageLimit }))
+      expect(state.ok, `usageLimit=${usageLimit}`).toBe(false)
+      expect(state.fieldErrors?.usageLimit, `usageLimit=${usageLimit}`).toBeTruthy()
+      expect(await db.coupon.count({ where: { code } })).toBe(0)
+    }
+  })
+})
+
+describe('createCoupon — 開始／結束日期（台北時間）', () => {
+  const FIXED = { ...BASE, type: 'FIXED', value: '100' }
+
+  it('開始日期從台北當天 00:00 起算、結束日期到台北當天 23:59:59', async () => {
+    const state = await createCoupon(
+      EMPTY,
+      formDataFrom({ ...FIXED, code: 'ONEDAY', startsAt: '2026-12-20', endsAt: '2026-12-20' }),
+    )
+    expect(state).toMatchObject({ ok: true })
+    const coupon = await db.coupon.findUniqueOrThrow({ where: { code: 'ONEDAY' } })
+    // 台北 12/20 00:00 = UTC 12/19 16:00（以前存成 UTC 12/20 00:00，也就是台北早上 8 點）
+    expect(coupon.startsAt?.toISOString()).toBe('2026-12-19T16:00:00.000Z')
+    expect(coupon.endsAt?.toISOString()).toBe('2026-12-20T15:59:59.999Z')
+  })
+
+  it('格式不對的日期擋下，不會丟 Prisma 錯誤', async () => {
+    const state = await createCoupon(EMPTY, formDataFrom({ ...FIXED, code: 'BADDATE', startsAt: 'not-a-date' }))
+    expect(state.ok).toBe(false)
+    expect(state.fieldErrors?.startsAt).toBe('日期格式不正確')
+    expect(await db.coupon.count({ where: { code: 'BADDATE' } })).toBe(0)
+  })
+
+  it('結束早於開始：擋下', async () => {
+    const state = await createCoupon(
+      EMPTY,
+      formDataFrom({ ...FIXED, code: 'BACKWARD', startsAt: '2026-12-21', endsAt: '2026-12-20' }),
+    )
+    expect(state.ok).toBe(false)
+    expect(state.fieldErrors?.endsAt).toBe('結束日期不能早於開始日期')
+  })
+})

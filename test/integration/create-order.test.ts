@@ -435,6 +435,47 @@ describe('createOrderFromCart — 折扣碼', () => {
     expect(await db.order.count()).toBe(1) // 只有事先建的那張
   })
 
+  it('同一會員連按兩次送出：每人限用 1 次的券只成立一張訂單', async () => {
+    // 每人次數以前只在交易外先數一次，兩個請求都數到 0 → 兩張訂單、券被用兩次
+    const coupon = await createTestCoupon({ code: 'DOUBLECLICK', perUserLimit: 1, value: 100 })
+    const { variants } = await createTestProduct({ price: 500, stock: 10 })
+    const { user } = await seedMemberCart([{ variantId: variants[0].id, qty: 1 }], {
+      couponCode: 'DOUBLECLICK',
+    })
+    const me = { id: user.id, role: 'CUSTOMER' as const, email: user.email }
+
+    const results = await Promise.all([
+      withAuthUser(me, () => createOrderFromCart(baseInput({ couponCode: 'DOUBLECLICK' }))),
+      withAuthUser(me, () => createOrderFromCart(baseInput({ couponCode: 'DOUBLECLICK' }))),
+    ])
+
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    // 第一道擋下的是購物車鎖（見「同一台購物車同時送出兩次」）；
+    // 交易裡鎖住折扣碼後再數每人次數是第二道防線
+    assertFail(results.find((r) => !r.ok)!)
+
+    expect(await db.order.count()).toBe(1)
+    expect(await db.couponRedemption.count({ where: { userId: user.id } })).toBe(1)
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: coupon.id } })).usedCount).toBe(1)
+    // 輸家整筆回滾：預扣只剩贏家那一件
+    expect((await freshVariant(variants[0].id)).reservedStock).toBe(1)
+  })
+
+  it('每人限用 2 次：前兩單成立、第三單擋下', async () => {
+    await createTestCoupon({ code: 'TWICE', perUserLimit: 2, value: 100 })
+    const { variants } = await createTestProduct({ price: 500, stock: 10 })
+    const { cart } = await seedMemberCart([{ variantId: variants[0].id, qty: 1 }])
+    const refill = () => db.cartItem.create({ data: { cartId: cart.id, variantId: variants[0].id, qty: 1 } })
+
+    assertOk(await createOrderFromCart(baseInput({ couponCode: 'TWICE' })))
+    await refill()
+    assertOk(await createOrderFromCart(baseInput({ couponCode: 'TWICE' })))
+    await refill()
+    const third = assertFail(await createOrderFromCart(baseInput({ couponCode: 'TWICE' })))
+    expect(third.error).toBe('您已達到這張折扣碼的使用次數上限')
+    expect(await db.order.count()).toBe(2)
+  })
+
   it('確定性用罄：usedCount 已達 usageLimit 直接被 validateCoupon 擋下', async () => {
     await createTestCoupon({ code: 'USEDUP', usageLimit: 2, usedCount: 2 })
     const { variants } = await createTestProduct({ stock: 10 })
@@ -508,6 +549,84 @@ describe('createOrderFromCart — 全鏈搶庫存（C-02）', () => {
     expect(v.stock).toBe(1) // 尚未付款，stock 不動
   })
 })
+
+describe('createOrderFromCart — 同一台購物車重複送出', () => {
+  it('兩個分頁同時送出：只成立一張訂單，另一個被告知已送出', async () => {
+    // 以前購物車在交易外讀，兩個請求都看到滿的車 → 兩張訂單、庫存預扣兩次
+    const { variants } = await createTestProduct({ price: 500, stock: 10 })
+    const { cart, user } = await seedMemberCart([{ variantId: variants[0].id, qty: 2 }])
+    const me = { id: user.id, role: 'CUSTOMER' as const, email: user.email }
+
+    const results = await Promise.all([
+      withAuthUser(me, () => createOrderFromCart(baseInput())),
+      withAuthUser(me, () => createOrderFromCart(baseInput())),
+    ])
+
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    const loser = assertFail(results.find((r) => !r.ok)!)
+    expect(loser.error).toBe('這筆訂單已經送出了，請到會員中心的訂單紀錄查看')
+
+    expect(await db.order.count()).toBe(1)
+    expect(await db.stockReservation.count()).toBe(1)
+    expect((await freshVariant(variants[0].id)).reservedStock).toBe(2) // 不是 4
+    expect(await db.cartItem.count({ where: { cartId: cart.id } })).toBe(0)
+  })
+
+  it('讀完購物車後內容被別的分頁改了：中止，不用舊內容成立訂單', async () => {
+    const { variants } = await createTestProduct({ price: 500, stock: 10 })
+    const { cart } = await seedMemberCart([{ variantId: variants[0].id, qty: 1 }])
+
+    // 模擬另一個分頁：先拿到購物車的鎖、把數量改成 3，等下單請求排到鎖後面才 commit
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const otherTab = db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM carts WHERE id = ${cart.id} FOR UPDATE`
+        await tx.cartItem.update({
+          where: { cartId_variantId: { cartId: cart.id, variantId: variants[0].id } },
+          data: { qty: 3 },
+        })
+        await held
+      },
+      { timeout: 20_000 },
+    )
+
+    // 下單請求在交易外讀到的是還沒 commit 前的 qty=1，接著卡在購物車的鎖上
+    const ordering = createOrderFromCart(baseInput())
+    await waitForLockWaiter()
+    release()
+    await otherTab
+
+    const result = assertFail(await ordering)
+    expect(result.error).toBe('購物車內容剛剛有變動，請重新確認後再送出')
+    expect(await db.order.count()).toBe(0)
+    expect((await freshVariant(variants[0].id)).reservedStock).toBe(0)
+    // 購物車保留另一個分頁改過的內容，沒有被清掉
+    const items = await db.cartItem.findMany({ where: { cartId: cart.id } })
+    expect(items.map((i) => i.qty)).toEqual([3])
+  })
+
+  it('依序送出兩次：第二次是空車', async () => {
+    const { variants } = await createTestProduct({ stock: 10 })
+    await seedMemberCart([{ variantId: variants[0].id, qty: 1 }])
+
+    assertOk(await createOrderFromCart(baseInput()))
+    const second = assertFail(await createOrderFromCart(baseInput()))
+    expect(second.error).toBe('購物車是空的')
+    expect(await db.order.count()).toBe(1)
+  })
+})
+
+/** 等到有交易卡在等鎖（pg_locks 出現未取得的鎖），最多 10 秒 */
+async function waitForLockWaiter(): Promise<void> {
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    const [row] = await db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_locks WHERE NOT granted`
+    if (Number(row.n) > 0) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error('等不到下單請求卡在購物車的鎖上')
+}
 
 describe('createOrderFromCart — 只有會員能下單', () => {
   it('未登入：擋在最前面，不建訂單也不動庫存與購物車', async () => {

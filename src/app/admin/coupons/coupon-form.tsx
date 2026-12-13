@@ -96,15 +96,20 @@ export function CouponForm() {
           <Input id="perUserLimit" name="perUserLimit" type="number" min={1} defaultValue={1} />
         </Field>
 
-        <Field label="總使用上限" htmlFor="usageLimit" hint="留空代表不限">
-          <Input id="usageLimit" name="usageLimit" type="number" min={1} />
+        <Field
+          label="總使用上限"
+          htmlFor="usageLimit"
+          hint="留空代表不限"
+          error={errors.usageLimit}
+        >
+          <Input id="usageLimit" name="usageLimit" type="number" min={1} step={1} />
         </Field>
 
-        <Field label="開始日期" htmlFor="startsAt">
+        <Field label="開始日期" htmlFor="startsAt" hint="當天 00:00 起（台北時間）" error={errors.startsAt}>
           <Input id="startsAt" name="startsAt" type="date" />
         </Field>
 
-        <Field label="結束日期" htmlFor="endsAt" error={errors.endsAt}>
+        <Field label="結束日期" htmlFor="endsAt" hint="到當天 23:59 止" error={errors.endsAt}>
           <Input id="endsAt" name="endsAt" type="date" />
         </Field>
       </div>

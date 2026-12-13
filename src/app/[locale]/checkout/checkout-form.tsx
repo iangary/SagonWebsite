@@ -7,6 +7,8 @@ import Image from 'next/image'
 import { Store, Truck, Check, CreditCard, Building, Barcode, ScanBarcode, Banknote, Landmark } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea, Select, Field } from '@/components/ui/input'
+import type { Coupon } from '@prisma/client'
+import { Link } from '@/i18n/routing'
 import { calculatePricing } from '@/lib/orders/pricing'
 import { formatTWD, cn } from '@/lib/utils'
 import type { CheckoutPrefill } from '@/lib/orders/checkout-prefill'
@@ -93,6 +95,8 @@ const INITIAL: CheckoutState = { ok: false }
 export function CheckoutForm({
   items,
   couponCode,
+  coupon,
+  couponBlockedReason,
   bundles,
   prefill,
   shippingMethods,
@@ -102,6 +106,9 @@ export function CheckoutForm({
 }: {
   items: Item[]
   couponCode: string | null
+  /** 購物車套用的折扣碼。會員已用滿次數或折扣碼已不存在時為 null，原因放在 couponBlockedReason */
+  coupon: Coupon | null
+  couponBlockedReason: string | null
   /** 伺服器算好的組合優惠（湊齊才有） */
   bundles: { id: string; name: string; sets: number; discount: number }[]
   /** 回購會員從上一筆訂單與地址簿帶入的值，第一次買的會員大多是空的 */
@@ -213,13 +220,17 @@ export function CheckoutForm({
 
   // 先算一份不含貨到付款手續費的金額，用來判斷貨到付款能不能選 ——
   // 拿含手續費的金額去比上限，臨界金額的訂單會因為手續費而自己把選項關掉。
+  // 折扣碼也要算進來：免運門檻看折扣後的金額，貨到付款上限也是比折扣後的應付金額，
+  // 和 createOrderFromCart 實際收的錢一致
   const basePricing = calculatePricing({
     lines,
     shippingMethod,
     shippingFees,
     freeShippingThreshold,
     bundleDiscount,
+    coupon,
   })
+  const couponError = couponBlockedReason ?? basePricing.couponError
 
   const codLimit =
     shippingMethod === 'CVS'
@@ -255,6 +266,7 @@ export function CheckoutForm({
           shippingFees,
           freeShippingThreshold,
           bundleDiscount,
+          coupon,
           codFee: payment.codFee,
         })
       : basePricing
@@ -695,6 +707,14 @@ export function CheckoutForm({
                 <dd className="shrink-0 tabular-nums text-sale">-{formatTWD(bundle.discount)}</dd>
               </div>
             ))}
+            {pricing.discountTotal > 0 && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-700">{t('couponDiscount', { code: couponCode ?? '' })}</dt>
+                <dd className="shrink-0 tabular-nums text-sale">
+                  -{formatTWD(pricing.discountTotal)}
+                </dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt className="text-ink-700">{tCart('shipping')}</dt>
               <dd className="tabular-nums">
@@ -709,10 +729,12 @@ export function CheckoutForm({
                 <dd className="tabular-nums">{formatTWD(pricing.codFee)}</dd>
               </div>
             )}
-            {couponCode && (
-              <div className="flex justify-between text-xs text-taupe-600">
-                <dt>{tCart('couponCode')}</dt>
-                <dd>{t('couponPending', { code: couponCode })}</dd>
+            {couponCode && couponError && (
+              <div className="text-xs leading-relaxed text-sale" role="alert">
+                <p>{t('couponInvalid', { code: couponCode, reason: couponError })}</p>
+                <Link href="/cart" className="mt-1 inline-block underline underline-offset-4">
+                  {t('couponFixInCart')}
+                </Link>
               </div>
             )}
           </dl>

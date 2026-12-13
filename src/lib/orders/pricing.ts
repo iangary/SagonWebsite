@@ -46,6 +46,9 @@ export interface PricingResult {
   couponError: string | null
 }
 
+/** 會員自己的兌換次數已達 perUserLimit。結帳頁預覽與 createOrderFromCart 共用同一句。 */
+export const COUPON_USER_LIMIT_ERROR = '您已達到這張折扣碼的使用次數上限'
+
 export function calculateSubtotal(lines: PricingLine[]): number {
   return lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0)
 }

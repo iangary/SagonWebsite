@@ -18,7 +18,7 @@ import {
 } from '@/lib/shop-settings'
 import { formatTransferDeadline } from './bank-transfer'
 import { isPurchaseBlocked } from './purchase-block'
-import { calculatePricing, validateCoupon } from './pricing'
+import { calculatePricing, COUPON_USER_LIMIT_ERROR, validateCoupon } from './pricing'
 import {
   claimPreorderQuota,
   commitOrderReservations,
@@ -121,11 +121,13 @@ export async function createOrderFromCart(input: CreateOrderInput): Promise<Crea
     const couponError = validateCoupon(coupon, subtotal - bundles.discount)
     if (couponError) return { ok: false, error: couponError }
 
+    // 這裡只是提早回報。真正的關卡在下面的交易裡 —— 同一個會員連按兩次送出時，
+    // 兩個請求在這裡都會數到 0。
     const used = await db.couponRedemption.count({
       where: { couponId: coupon.id, userId },
     })
     if (used >= coupon.perUserLimit) {
-      return { ok: false, error: '您已達到這張折扣碼的使用次數上限' }
+      return { ok: false, error: COUPON_USER_LIMIT_ERROR }
     }
   }
 
@@ -172,6 +174,20 @@ export async function createOrderFromCart(input: CreateOrderInput): Promise<Crea
 
   try {
     const order = await db.$transaction(async (tx) => {
+      // 第一件事：鎖住這台購物車，再確認內容和交易外讀到的一樣。
+      // 上面的購物車是在交易外讀的 —— 同一個會員從兩個分頁（或網路重送）同時送出時，
+      // 兩個請求讀到的都是滿的車，以前會各自成立一張訂單。現在第二個請求會在這裡
+      // 等第一個 commit，醒來時車已經被清空，整筆中止。
+      // 用 FOR UPDATE（不是 NO KEY UPDATE）：順便擋住同時往這台車加商品，
+      // 否則新加的那件會被下面的 deleteMany 一起清掉、卻不在訂單裡。
+      await tx.$queryRaw`SELECT id FROM carts WHERE id = ${cart.id} FOR UPDATE`
+      const currentItems = await tx.cartItem.findMany({
+        where: { cartId: cart.id },
+        select: { variantId: true, qty: true },
+      })
+      if (currentItems.length === 0) throw new CartAlreadyOrderedError()
+      if (!sameCartContents(currentItems, cart.items)) throw new CartChangedError()
+
       // 先預扣庫存。任何一項失敗就把先前扣掉的還回去再中止整筆交易。
       const reserved: { variantId: string; qty: number }[] = []
       // 現貨不夠、但規格開放預購的品項：整行記為預購，不佔庫存（等到貨才出貨），
@@ -325,6 +341,14 @@ export async function createOrderFromCart(input: CreateOrderInput): Promise<Crea
         `
         if (claimed !== 1) throw new CouponExhaustedError()
 
+        // 上面的 UPDATE 已經鎖住這張折扣碼的資料列，同一張券的其他下單會排在這裡等到我們 commit。
+        // Read Committed 下每個語句都重新取快照，所以等到鎖之後再數，
+        // 一定看得到前一筆已經 commit 的兌換 —— 每人限用次數必須在鎖之後才算數。
+        const usedByUser = await tx.couponRedemption.count({
+          where: { couponId: coupon.id, userId },
+        })
+        if (usedByUser >= coupon.perUserLimit) throw new CouponUserLimitError()
+
         await tx.couponRedemption.create({
           data: {
             couponId: coupon.id,
@@ -374,6 +398,15 @@ export async function createOrderFromCart(input: CreateOrderInput): Promise<Crea
     if (error instanceof CouponExhaustedError) {
       return { ok: false, error: '折扣碼剛好被兌換完了，請移除後再試一次' }
     }
+    if (error instanceof CouponUserLimitError) {
+      return { ok: false, error: COUPON_USER_LIMIT_ERROR }
+    }
+    if (error instanceof CartAlreadyOrderedError) {
+      return { ok: false, error: '這筆訂單已經送出了，請到會員中心的訂單紀錄查看' }
+    }
+    if (error instanceof CartChangedError) {
+      return { ok: false, error: '購物車內容剛剛有變動，請重新確認後再送出' }
+    }
     throw error
   }
 }
@@ -391,4 +424,34 @@ class CouponExhaustedError extends Error {
   constructor() {
     super('COUPON_EXHAUSTED')
   }
+}
+
+class CouponUserLimitError extends Error {
+  constructor() {
+    super('COUPON_USER_LIMIT')
+  }
+}
+
+/** 等到購物車的鎖時，車已經被另一個請求下單清空 */
+class CartAlreadyOrderedError extends Error {
+  constructor() {
+    super('CART_ALREADY_ORDERED')
+  }
+}
+
+/** 讀購物車到鎖住購物車之間，內容被改過（另一個分頁加減了商品） */
+class CartChangedError extends Error {
+  constructor() {
+    super('CART_CHANGED')
+  }
+}
+
+/** 兩份購物車明細的規格與數量是否完全相同（不看順序） */
+function sameCartContents(
+  a: readonly { variantId: string; qty: number }[],
+  b: readonly { variantId: string; qty: number }[],
+): boolean {
+  if (a.length !== b.length) return false
+  const qtyOf = new Map(a.map((item) => [item.variantId, item.qty]))
+  return b.every((item) => qtyOf.get(item.variantId) === item.qty)
 }
