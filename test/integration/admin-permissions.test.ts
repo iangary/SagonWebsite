@@ -103,6 +103,11 @@ const ADMIN_ACTIONS: AdminActionCase[] = [
     run: () => ordersActions.adminUpdateOrderStatus('order-x', 'SHIPPED'),
   },
   { name: 'orders.adminCancelOrder', run: () => ordersActions.adminCancelOrder('order-x') },
+  // 作廢舊寄件單並向綠界重建一張，會產生真實物流單
+  {
+    name: 'orders.adminRecreateShipment',
+    run: () => ordersActions.adminRecreateShipment('order-x'),
+  },
   {
     name: 'orders.adminCallTcatPickup',
     run: () => ordersActions.adminCallTcatPickup({ shipmentIds: [], extraParcels: 1, memo: '偷叫的車' }),

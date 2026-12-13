@@ -6,7 +6,7 @@ import type { OrderStatus } from '@prisma/client'
 import { db } from '@/lib/db'
 import { requireAdmin } from '@/lib/auth'
 import { audit } from '@/lib/audit'
-import { createShipmentForOrder } from '@/lib/orders/logistics'
+import { createShipmentForOrder, recreateCvsShipment } from '@/lib/orders/logistics'
 import { callTcatPickup, PICKUP_MAX_SHIPMENTS } from '@/lib/orders/tcat-pickup'
 import { redownloadTcatLabel } from '@/lib/orders/tcat-label'
 import { refreshTcatShipmentStatus } from '@/lib/orders/tcat-status'
@@ -41,6 +41,21 @@ export async function adminCreateShipment(orderId: string): Promise<AdminActionR
     revalidatePath(`/admin/orders/${orderId}`)
     // 超商走綠界、宅配走黑貓，由 providerFor 決定，這裡不必分辨
     return '已建立物流訂單'
+  })
+}
+
+/**
+ * 超商寄件單過期（沒在期限內送到門市）時，作廢舊單、換新編號重新建一張。
+ * 規則都在 recreateCvsShipment。
+ */
+export async function adminRecreateShipment(orderId: string): Promise<AdminActionResult> {
+  const admin = await requireAdmin()
+
+  return run('重新建立物流單', async () => {
+    await recreateCvsShipment(orderId, admin.email ?? admin.id)
+    await audit({ userId: admin.id, action: 'shipment.recreate', entity: 'Order', entityId: orderId })
+    revalidatePath(`/admin/orders/${orderId}`)
+    return '已作廢舊寄件單並重新建立物流單，請用新的寄貨編號寄件'
   })
 }
 
@@ -304,6 +319,15 @@ export async function adminUpdateOrderStatus(
       select: { status: true },
     })
 
+    // 還沒收款就直接推到備貨中，付款紀錄會一直停在「等待付款」，庫存預扣也不會轉實扣
+    // （逾期排程只掃待付款的單，預扣就永遠卡住）。收款要走上方的付款按鈕。
+    if (before.status === 'PENDING_PAYMENT') {
+      throw new Error('這張訂單還沒收到款項，請先用上方的付款按鈕確認入帳，訂單會自動進入備貨')
+    }
+    if (before.status === 'CANCELLED') {
+      throw new Error('已取消的訂單不能手動改回其他狀態')
+    }
+
     await db.order.update({
       where: { id: orderId },
       data: {
@@ -467,22 +491,20 @@ export async function adminMarkBankTransferPaid(
   }
 
   return run('標記匯款已入帳', async () => {
+    // 不看訂單狀態：錢真的進來了就一定要能留紀錄。訂單可能已經被手動改成備貨中／已出貨，
+    // 也可能已經逾期取消 —— 怎麼處理由 markBankTransferPaid 依狀態決定
+    //（照常入帳，或入帳並開退款單）。唯一擋下的是「這筆匯款已經登錄過了」。
     const order = await db.order.findUniqueOrThrow({
       where: { id: orderId },
       select: { status: true },
     })
-    // 已取消的訂單也讓它過 —— 錢真的進來了就得留紀錄，
-    // markBankTransferPaid 會自動開一張退款單（逾期入帳）。
-    if (!['PENDING_PAYMENT', 'CANCELLED'].includes(order.status)) {
-      throw new Error('這張訂單已經不在等待匯款，請先確認付款紀錄')
-    }
 
     const who = admin.email ?? admin.id
     const marked = await markBankTransferPaid({
       orderId,
       note: [parsed.data.note, `由 ${who} 於後台確認入帳`].filter(Boolean).join('／'),
     })
-    if (!marked) throw new Error('這張訂單沒有等待匯款的付款紀錄')
+    if (!marked) throw new Error('這筆匯款已經登錄過，或這張訂單不是匯款付款')
 
     await audit({
       userId: admin.id,
@@ -494,8 +516,11 @@ export async function adminMarkBankTransferPaid(
 
     revalidatePath(`/admin/orders/${orderId}`)
     revalidatePath('/admin/orders')
-    return order.status === 'CANCELLED'
-      ? '已登錄入帳。這張訂單先前已因逾期取消，系統已開立退款單'
-      : '已確認入帳，訂單進入備貨流程'
+    if (marked === 'refund') {
+      return '已登錄入帳。這張訂單已取消或已退款，不會出貨，系統已開立退款單'
+    }
+    return order.status === 'PENDING_PAYMENT'
+      ? '已確認入帳，訂單進入備貨流程'
+      : '已確認入帳（訂單狀態維持不變）'
   })
 }

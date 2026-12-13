@@ -165,6 +165,17 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ i
         shippingMethod={order.shippingMethod}
         // 黑貓建單成功不會回 allPayLogisticsId，只看它會讓按鈕一直可按、重複建單
         hasShipment={Boolean(order.shipment?.shipmentNo || order.shipment?.allPayLogisticsId)}
+        // 含預購的單建物流單前要再確認一次貨到齊了 —— 超商寄件單有交寄期限
+        hasPreorder={hasPreorder}
+        logisticsSubType={order.shipment?.logisticsSubType ?? null}
+        // 超商寄件單建好了但還沒寄出：過期時可以作廢重建（規則見 recreateCvsShipment）
+        canRecreateShipment={
+          order.shipment?.logisticsType === 'CVS' &&
+          Boolean(order.shipment.shipmentNo || order.shipment.allPayLogisticsId) &&
+          (order.shipment.status === 'CREATED' || order.shipment.status === 'FAILED') &&
+          order.status !== 'CANCELLED' &&
+          order.status !== 'REFUNDED'
+        }
         hasLabel={Boolean(order.shipment?.labelPath)}
         // 黑貓單：PDF 沒抓到但下載編號還沒過期，可以按鈕補抓
         canRedownloadLabel={labelState === 'downloadable'}

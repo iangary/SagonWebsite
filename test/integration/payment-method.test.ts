@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/queue', async () => (await import('./mocks')).queueMockModule())
 
 import { db } from '@/lib/db'
-import { handlePaymentInfo, handlePaymentReturn } from '@/lib/orders/payment'
+import {
+  handlePaymentInfo,
+  handlePaymentReturn,
+  markBankTransferPaid,
+} from '@/lib/orders/payment'
 import { changePaymentMethod, convertToCod, markCodCollected } from '@/lib/orders/payment-method'
 import { savePaymentSettings, DEFAULT_PAYMENT_SETTINGS } from '@/lib/shop-settings'
 import { releaseExpiredReservations } from '@/lib/orders/stock'
@@ -233,6 +237,86 @@ describe('舊代碼在改了付款方式之後才被繳費', () => {
     await handlePaymentReturn(params)
     await handlePaymentReturn(params)
 
+    expect(await db.refundRequest.count({ where: { orderId: order.id } })).toBe(1)
+  })
+})
+
+describe('匯款到公司帳戶 — 後台確認入帳', () => {
+  async function bankOrder(overrides: Parameters<typeof createTestOrder>[0] = {}) {
+    const created = await createTestOrder({ paymentStatus: 'AWAITING_TRANSFER', qty: 2, ...overrides })
+    await db.payment.updateMany({
+      where: { orderId: created.order.id },
+      data: { provider: 'BANK', choosePayment: 'BANK' },
+    })
+    return created
+  }
+
+  it('待付款：轉已付款、預扣實扣、派出後續工作', async () => {
+    const { order, variant } = await bankOrder()
+
+    expect(await markBankTransferPaid({ orderId: order.id, note: '末五碼 12345' })).toBe('applied')
+
+    const fresh = await reloadOrder(order.id)
+    expect(fresh.status).toBe('PAID')
+    expect(fresh.payment?.status).toBe('PAID')
+    expect(fresh.reservations[0]?.committedAt).not.toBeNull()
+    expect((await freshVariant(variant.id)).stock).toBe(8)
+    expect(jobs().map(([name]) => name)).toContain('create-shipment')
+    expect(await db.refundRequest.count({ where: { orderId: order.id } })).toBe(0)
+  })
+
+  it('訂單先被手動改成備貨中才登錄匯款：照常入帳、狀態維持備貨中、不開退款單', async () => {
+    const { order, variant } = await bankOrder()
+    // 後台先用「手動變更狀態」推到備貨中 —— 付款紀錄還停在等待匯款，預扣也沒轉實扣
+    await db.order.update({ where: { id: order.id }, data: { status: 'PROCESSING' } })
+
+    expect(await markBankTransferPaid({ orderId: order.id })).toBe('applied')
+
+    const fresh = await reloadOrder(order.id)
+    expect(fresh.status).toBe('PROCESSING')
+    expect(fresh.paidAt).not.toBeNull()
+    expect(fresh.payment?.status).toBe('PAID')
+    expect(fresh.payment?.failReason).toBeNull()
+    expect(fresh.reservations[0]?.committedAt).not.toBeNull()
+    expect((await freshVariant(variant.id)).stock).toBe(8)
+    expect(await db.refundRequest.count({ where: { orderId: order.id } })).toBe(0)
+
+    // 再按一次沒有作用
+    expect(await markBankTransferPaid({ orderId: order.id })).toBe(false)
+  })
+
+  it('訂單已被手動改成已出貨：照常入帳，但不再派建物流單、不寄「備貨中」的確認信', async () => {
+    const { order } = await bankOrder()
+    await db.order.update({ where: { id: order.id }, data: { status: 'SHIPPED' } })
+    enqueueMock.mockClear()
+
+    expect(await markBankTransferPaid({ orderId: order.id })).toBe('applied')
+
+    const fresh = await reloadOrder(order.id)
+    expect(fresh.status).toBe('SHIPPED')
+    expect(fresh.payment?.status).toBe('PAID')
+    const names = jobs().map(([name]) => name)
+    expect(names).not.toContain('create-shipment')
+    expect(jobs().some(([, data]) => data.template === 'order-confirmed')).toBe(false)
+    expect(await db.refundRequest.count({ where: { orderId: order.id } })).toBe(0)
+  })
+
+  it('已退款的訂單也能登錄：入帳並開退款單', async () => {
+    const { order } = await bankOrder({ status: 'REFUNDED', withReservations: false })
+
+    expect(await markBankTransferPaid({ orderId: order.id })).toBe('refund')
+    expect((await reloadOrder(order.id)).payment?.status).toBe('PAID')
+    expect(await db.refundRequest.count({ where: { orderId: order.id } })).toBe(1)
+  })
+
+  it('已取消的訂單才登錄匯款：逾期入帳，開退款單，訂單留在已取消', async () => {
+    const { order } = await bankOrder({ status: 'CANCELLED', withReservations: false })
+
+    expect(await markBankTransferPaid({ orderId: order.id })).toBe('refund')
+
+    const fresh = await reloadOrder(order.id)
+    expect(fresh.status).toBe('CANCELLED')
+    expect(fresh.payment?.failReason).toContain('逾期入帳')
     expect(await db.refundRequest.count({ where: { orderId: order.id } })).toBe(1)
   })
 })
