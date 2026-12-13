@@ -14,6 +14,7 @@ import { SiteFooter } from '@/components/layout/site-footer'
 import { ToastProvider } from '@/components/ui/toast'
 import { CartCountProvider } from '@/components/cart/cart-count-provider'
 import { GoogleAnalytics } from '@/components/analytics/google-analytics'
+import { GRID_COLS_SCRIPT } from '@/lib/grid-cols'
 import '@/styles/globals.css'
 
 /*
@@ -118,6 +119,8 @@ export default async function LocaleLayout({
       className={`${serifDisplay.variable} ${sansBody.variable} ${latinSans.variable} ${latinDisplay.variable}`}
     >
       <body className="flex min-h-screen flex-col">
+        {/* 在任何內容繪製前套用客人選的手機商品欄數，避免先閃兩欄再跳一欄 */}
+        <script dangerouslySetInnerHTML={{ __html: GRID_COLS_SCRIPT }} />
         {/*
           全站的品牌身分（Organization + WebSite）。放在 layout 輸出一次即可，
           各頁自己的 Product／BreadcrumbList／FAQPage 是另外掛的，互不衝突。

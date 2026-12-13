@@ -1,6 +1,18 @@
 @import 'tailwindcss';
 
 /*
+  手機版商品格線預設兩欄；客人用 GridColsToggle 選了一欄後，<html> 會帶 data-grid-cols="1"。
+  只在 sm 以下生效，平板以上照原本的三、四欄。用 :where() 不增加權重。
+*/
+@custom-variant one-up {
+  @media (width < 40rem) {
+    &:where([data-grid-cols='1'] *) {
+      @slot;
+    }
+  }
+}
+
+/*
   莎岡選品店的視覺基調：溫暖的米白底、深炭灰字、灰褐色點綴，加一個梅子酒紅當唯一的重點色。
   主要客群是台灣科技業的上班族女性，方向是「冷靜的精品感」而不是甜美感：
   留白多、襯線標題、字級反差拉大、英文用細緻的襯線展示字，重點色用得很少。

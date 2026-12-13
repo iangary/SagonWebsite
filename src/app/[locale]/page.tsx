@@ -12,6 +12,7 @@ import { HeroCarousel } from '@/components/home/hero-carousel'
 import { ProductRecommender } from '@/components/home/product-recommender'
 import { ZoomableImage } from '@/components/ui/zoomable-image'
 import { ProductGrid } from '@/components/product/product-card'
+import { GridColsToggle } from '@/components/product/grid-cols-toggle'
 import {
   getFeaturedProducts,
   getHeroBanner,
@@ -286,7 +287,12 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       {/* 精選 */}
       <section className="mx-auto max-w-7xl px-6 pb-16 sm:pb-20">
         <Reveal>
-          <SectionHeading title={t('featured')} href="/product/all" linkLabel={t('viewAll')} />
+          <SectionHeading
+            title={t('featured')}
+            href="/product/all"
+            linkLabel={t('viewAll')}
+            gridToggle
+          />
         </Reveal>
         <div className="mt-8">
           <ProductGrid products={featured} />
@@ -308,7 +314,12 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       {/* 新品 */}
       <section className="mx-auto max-w-7xl px-6 py-16 sm:py-20">
         <Reveal>
-          <SectionHeading title={t('newArrivals')} href="/product/all" linkLabel={t('viewAll')} />
+          <SectionHeading
+            title={t('newArrivals')}
+            href="/product/all"
+            linkLabel={t('viewAll')}
+            gridToggle
+          />
         </Reveal>
         <div className="mt-8">
           <ProductGrid products={newest.items.slice(0, 8)} priorityCount={0} />
@@ -322,23 +333,29 @@ function SectionHeading({
   title,
   href,
   linkLabel,
+  gridToggle = false,
 }: {
   title: string
   href?: string
   linkLabel?: string
+  /** 商品區塊才放：手機版的一欄／兩欄切換（sm 以上自己隱藏） */
+  gridToggle?: boolean
 }) {
   return (
     <div className="flex items-end justify-between border-b border-cream-200 pb-4">
       <h2 className="text-2xl tracking-[0.12em] sm:text-3xl">{title}</h2>
-      {href && linkLabel && (
-        <Link
-          href={href}
-          className="flex items-center gap-1 text-xs tracking-wide text-taupe-600 transition-colors hover:text-ink-900"
-        >
-          {linkLabel}
-          <ArrowRight size={13} />
-        </Link>
-      )}
+      <div className="flex items-center gap-3">
+        {gridToggle && <GridColsToggle className="-my-1.5" />}
+        {href && linkLabel && (
+          <Link
+            href={href}
+            className="flex items-center gap-1 text-xs tracking-wide text-taupe-600 transition-colors hover:text-ink-900"
+          >
+            {linkLabel}
+            <ArrowRight size={13} />
+          </Link>
+        )}
+      </div>
     </div>
   )
 }
