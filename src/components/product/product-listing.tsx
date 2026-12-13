@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server'
 import { ProductGrid } from './product-card'
+import { GridColsToggle } from './grid-cols-toggle'
 import { ProductFilters } from './product-filters'
 import { Pagination } from './pagination'
 import { listBrands, listProducts, parseSort, type ProductListFilters } from '@/lib/catalog/queries'
@@ -71,7 +72,10 @@ export async function ProductListing({
             {t('searchResultsFor', { query: filters.q })}
           </p>
         )}
-        <p className="mt-3 text-xs text-taupe-500">{t('resultCount', { count: result.total })}</p>
+        <div className="mt-3 flex items-center justify-between">
+          <p className="text-xs text-taupe-500">{t('resultCount', { count: result.total })}</p>
+          <GridColsToggle className="-my-2" />
+        </div>
       </header>
 
       <div className="mt-10 gap-12 lg:flex">

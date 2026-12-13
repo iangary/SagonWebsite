@@ -96,7 +96,8 @@ export function ProductGrid({
   priorityCount?: number
 }) {
   return (
-    <div className="grid grid-cols-1 gap-x-4 gap-y-10 sm:grid-cols-3 lg:grid-cols-4">
+    // 手機預設兩欄；客人用 GridColsToggle 選一欄時 one-up: 生效（只在 sm 以下）
+    <div className="grid grid-cols-2 gap-x-3 gap-y-8 one-up:grid-cols-1 one-up:gap-x-4 one-up:gap-y-10 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-10 lg:grid-cols-4">
       {products.map((product, i) => (
         // 延遲用 i % 4：同一排的卡片做出時間差，跨排進場時不會等前面整串跑完
         <Reveal key={product.id} delay={(i % 4) * 60}>
