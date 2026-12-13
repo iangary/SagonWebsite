@@ -57,9 +57,9 @@ export default async function AdminCouponsPage() {
                 </span>
               </Td>
               <Td className="whitespace-nowrap text-xs text-taupe-500">
-                {coupon.startsAt ? coupon.startsAt.toLocaleDateString('zh-TW') : '不限'}
+                {coupon.startsAt ? coupon.startsAt.toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' }) : '不限'}
                 {' – '}
-                {coupon.endsAt ? coupon.endsAt.toLocaleDateString('zh-TW') : '不限'}
+                {coupon.endsAt ? coupon.endsAt.toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' }) : '不限'}
               </Td>
               <Td>
                 <Badge tone={coupon.isActive ? 'success' : 'muted'}>

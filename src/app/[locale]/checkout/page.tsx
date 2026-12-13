@@ -16,6 +16,8 @@ import { CHECKOUT_LOGIN_REDIRECT } from '@/lib/auth/checkout-gate'
 import { getCheckoutPrefill } from '@/lib/orders/checkout-prefill'
 import { matchCartBundles } from '@/lib/bundles'
 import { isPurchaseBlocked } from '@/lib/orders/purchase-block'
+import { COUPON_USER_LIMIT_ERROR } from '@/lib/orders/pricing'
+import { db } from '@/lib/db'
 import { lineSupport } from '@/lib/shop-config'
 import { CheckoutForm } from './checkout-form'
 
@@ -68,14 +70,27 @@ export default async function CheckoutPage({ params }: { params: Promise<{ local
   }
 
   // 回購會員：收件人、門市、地址、付款與發票都從上一筆訂單與地址簿帶入
-  const [t, paymentSettings, shipping, prefill, bundles] = await Promise.all([
+  const userId = session.user.id
+  const [t, tErrors, paymentSettings, shipping, prefill, bundles, coupon] = await Promise.all([
     getTranslations('checkout'),
+    getTranslations('errors'),
     getPaymentSettings(),
     getShippingSettings(),
-    getCheckoutPrefill(session.user.id, session.user.email),
+    getCheckoutPrefill(userId, session.user.email),
     // 組合優惠只在伺服器算：結帳表單拿到的是算好的金額，送單時 createOrderFromCart 會再重算
     matchCartBundles(cart.items, { locale }),
+    cart.couponCode ? db.coupon.findUnique({ where: { code: cart.couponCode } }) : null,
   ])
+
+  // 折扣碼要算進結帳頁的應付金額，否則畫面上的數字和實際扣款對不上。
+  // 期限、門檻、總次數由表單裡的 calculatePricing 判斷；這裡補上需要查資料庫的兩種情況。
+  let couponBlockedReason: string | null = null
+  if (cart.couponCode && !coupon) {
+    couponBlockedReason = tErrors('couponNotFound')
+  } else if (coupon) {
+    const used = await db.couponRedemption.count({ where: { couponId: coupon.id, userId } })
+    if (used >= coupon.perUserLimit) couponBlockedReason = COUPON_USER_LIMIT_ERROR
+  }
 
   const items = cart.items.map((item) => ({
     id: item.id,
@@ -118,6 +133,8 @@ export default async function CheckoutPage({ params }: { params: Promise<{ local
       <CheckoutForm
         items={items}
         couponCode={cart.couponCode}
+        coupon={couponBlockedReason ? null : coupon}
+        couponBlockedReason={couponBlockedReason}
         bundles={bundles.applied.map((b) => ({
           id: b.bundleId,
           name: b.name,
